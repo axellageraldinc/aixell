@@ -1247,8 +1247,9 @@ a.att-file:hover { border-color: color-mix(in oklab, var(--color-primary) 45%, t
 .set-tabs.tabs-box { padding: 3px; }
 
 /* Tables in replies: columns keep their words whole and the table scrolls sideways instead of squeezing */
-.markdown-body.md table { width: max-content; min-width: 100%; max-width: none; }
-.markdown-body.md th, .markdown-body.md td { min-width: 5.5rem; max-width: 24rem; overflow-wrap: normal; word-break: normal; hyphens: manual; }
+/* Cells wrap their text (min-width keeps columns readable; the wrapper scrolls sideways). A max-width on cells under a max-content table let text spill into the next column. */
+.markdown-body.md table { width: auto; min-width: 100%; max-width: none; }
+.markdown-body.md th, .markdown-body.md td { min-width: 11rem; overflow-wrap: break-word; word-break: normal; hyphens: manual; white-space: normal; }
 .markdown-body.md td:first-child, .markdown-body.md th:first-child { position: sticky; left: 0; z-index: 1; min-width: 6.5rem; background: var(--bgColor-default); font-weight: 700; box-shadow: 1px 0 0 var(--hairline); }
 .markdown-body.md th:first-child { background: var(--bgColor-muted); }
 /* A long unbroken name in the sticky first column (owner/repo-name) wraps inside its cell instead of running under the next column */
