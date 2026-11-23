@@ -37,4 +37,17 @@ describe('shared chat snapshot', { skip }, () => {
     assert.match(out, /Attachment: a\.png/);
     for (const bad of [/<script/i, /<img/i, /<[^>]*\son\w+=/i, /href="javascript/i, /<button/i, /<form/i, /<input/i, /\/api\/uploads/i]) assert.doesNotMatch(out, bad, `${bad}: ${out}`);
   });
+
+  test('a visual block is written out in full: every tab, no empty placeholder', async () => {
+    const program = 'root = Card([t])\\nt = Tabs([a, b])\\na = TabItem("a", "First", [TextContent("alpha text")])\\nb = TabItem("b", "Second", [TextContent("beta text")])';
+    const out = await page.ev(`(async () => {
+      const { snapshotHtml } = await import('/lib/share-chat.js');
+      return snapshotHtml([
+        { role: 'user', content: 'show', timestamp: 1 },
+        { role: 'assistant', content: 'Here:\\n\\n\\x60\\x60\\x60openui\\n${program}\\n\\x60\\x60\\x60', timestamp: 2 },
+      ]);
+    })()`);
+    for (const want of [/alpha text/, /beta text/, /First/, /Second/]) assert.match(out, want, out);
+    assert.doesNotMatch(out, /openui-block/);
+  });
 });

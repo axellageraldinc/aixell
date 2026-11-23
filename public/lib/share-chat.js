@@ -1,5 +1,5 @@
 // Public link for a chat: a frozen, script-free copy of the thread (same look as in the app) that the server publishes
-// to the share host. Only messages are shared: no tool calls, no reasoning, no uploaded files.
+// to the share host. Only messages are shared: no tool calls, no reasoning, no uploaded files. Visual blocks are written out as plain markup.
 import { api } from './api.js';
 import { state } from './state.js';
 import { h } from './dom.js';
@@ -8,6 +8,8 @@ import { segmented } from './segmented.js';
 import { groupTurns } from './turns.js';
 import { userNode, assistantNode, parseUserContent } from './message-nodes.js';
 import { allMessages, answerOf } from './export.js';
+import { renderMarkdown, openUISourceOf } from './markdown.js';
+import { openuiToHtml } from './openui-static.js';
 import { copyText } from './clipboard.js';
 import { notify } from './ui.js';
 import { sessionTitle } from './session-row.js';
@@ -56,6 +58,22 @@ function fragmentOf(node) {
   return fragment;
 }
 
+// A visual block is drawn by script, which a shared page cannot carry, so the copy holds the same content as plain markup.
+// A program that cannot be written out is kept as its source: the page must never lose what the chat said.
+const markdownHtml = (text) => renderMarkdown(text).innerHTML;
+function stillOpenUI(host) {
+  for (const block of host.querySelectorAll('.openui-block')) {
+    const source = openUISourceOf(block);
+    const copy = document.createElement('div');
+    try { copy.innerHTML = openuiToHtml(source, markdownHtml); } catch {
+      const pre = document.createElement('pre');
+      pre.textContent = source;
+      copy.replaceChildren(pre);
+    }
+    block.replaceWith(copy);
+  }
+}
+
 export function snapshotHtml(messages) {
   const host = document.createElement('div');
   for (const turn of groupTurns(messages)) {
@@ -68,6 +86,7 @@ export function snapshotHtml(messages) {
     const answer = answerOf(turn);
     if (answer) host.append(assistantNode({ answer }));
   }
+  stillOpenUI(host);
   const page = document.createElement('div');
   page.append(fragmentOf(host));
   return page.innerHTML.trim();

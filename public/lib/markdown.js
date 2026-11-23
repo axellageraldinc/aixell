@@ -131,6 +131,9 @@ const openUISources = new WeakMap(); // element -> program text
 // timers per root; leaving them behind leaks one root per repaint of a streaming reply).
 const mountedViews = new Set();
 
+// The program text of a block that has not been (or is no longer) drawn: a shared copy is built from it.
+export const openUISourceOf = (el) => openUISources.get(el) ?? '';
+
 function openUIBlock(source) {
   const el = h('div', { className: 'openui-block', 'data-testid': 'openui-block-wrap' });
   openUISources.set(el, source);
