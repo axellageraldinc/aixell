@@ -423,13 +423,58 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
     const social = h('section', { 'data-section': 'social' }, h('h3', {}, t('feed.source.groupSocial')),
       h('div', { className: 'fr-s-list' }, data.sources.filter((s) => s.virtual && s.id !== 'x').map(sourceRow)), xBlock(data));
 
+    // -- learned preferences (daily 01:00 taste learning from thumbs up / thumbs down)
+    const tasteSection = h('section', { 'data-section': 'taste', 'data-testid': 'fresh-taste' },
+      h('h3', {}, t('feed.taste.title')),
+      h('p', { className: 'dlg-note' }, t('feed.taste.hint')));
+    const tasteMeta = h('p', { className: 'fr-s-handles' }, t('common.loading'));
+    const tasteArea = h('textarea', { className: 'fr-taste-text', placeholder: t('feed.taste.placeholder'), 'aria-label': t('feed.taste.title'), 'data-testid': 'fresh-taste-text' });
+    const tasteSave = h('button', { type: 'button', className: 'btn btn-sm btn-primary', 'data-testid': 'fresh-taste-save' }, t('feed.taste.save'));
+    const tasteLearn = h('button', { type: 'button', className: 'btn btn-sm', 'data-testid': 'fresh-taste-learn' }, t('feed.taste.learnNow'));
+    const tasteReset = h('button', { type: 'button', className: 'btn btn-sm', 'data-testid': 'fresh-taste-reset' }, t('feed.taste.reset'));
+    const loadTasteView = async () => {
+      try {
+        const info = await api('/api/fresh/taste');
+        tasteArea.value = info.learned ?? '';
+        const parts = [t('feed.taste.stats', { up: info.stats?.up ?? 0, down: info.stats?.down ?? 0 })];
+        if (info.state?.note) parts.push(info.state.note);
+        tasteMeta.textContent = parts.join(' · ');
+      } catch (e) { tasteMeta.textContent = e.message; }
+    };
+    tasteSave.addEventListener('click', async () => {
+      tasteSave.disabled = true;
+      try {
+        await api('/api/fresh/taste', { method: 'PUT', body: { learned: tasteArea.value } });
+        notify(t('feed.taste.saved'));
+      } catch (e) { notify(e.message); } finally { tasteSave.disabled = false; }
+    });
+    tasteLearn.addEventListener('click', async () => {
+      tasteLearn.disabled = true;
+      tasteLearn.textContent = t('feed.taste.learning');
+      try {
+        const out = await api('/api/fresh/taste/learn', { method: 'POST', body: {} });
+        await loadTasteView();
+        notify(out.skipped ? t('feed.taste.noNewVotes') : t('feed.taste.learned'));
+      } catch (e) { notify(e.message); } finally { tasteLearn.disabled = false; tasteLearn.textContent = t('feed.taste.learnNow'); }
+    });
+    tasteReset.addEventListener('click', async () => {
+      tasteReset.disabled = true;
+      try {
+        await api('/api/fresh/taste/reset', { method: 'POST' });
+        await loadTasteView();
+        notify(t('feed.taste.resetDone'));
+      } catch (e) { notify(e.message); } finally { tasteReset.disabled = false; }
+    });
+    tasteSection.append(tasteMeta, tasteArea, h('div', { className: 'fr-taste-actions' }, tasteSave, tasteLearn, tasteReset));
+    loadTasteView();
+
     // -- hermes worker
     const token = h('button', { type: 'button', className: 'btn btn-sm', 'data-testid': 'fresh-token' }, t('feed.ingest.copy'));
     token.addEventListener('click', async () => { try { const { token: secret } = await api('/api/fresh/ingest-token'); notify((await copyText(secret)) ? t('feed.ingest.copied') : t('common.copyFailed')); } catch (e) { notify(e.message); } });
     const worker = h('section', {}, h('h3', {}, t('feed.ingest.title')),
       h('p', { className: 'dlg-note' }, t('feed.ingest.hintBefore'), h('code', {}, `${location.origin}/api/fresh/ingest`), t('feed.ingest.hintAfter')),
       token);
-    body.replaceChildren(general, notifyBlock(data), orderBlock(data), categoriesBlock(editor), sources, social, glossaryBlock(data.contentLanguage ?? ''), worker, status());
+    body.replaceChildren(general, tasteSection, notifyBlock(data), orderBlock(data), categoriesBlock(editor), sources, social, glossaryBlock(data.contentLanguage ?? ''), worker, status());
   }
   paint();
 }

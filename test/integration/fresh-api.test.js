@@ -266,3 +266,30 @@ test('bootstrap needs the token too', async () => {
   const r = await app.client().call('GET', '/api/fresh/bootstrap', { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(r.status, 404, 'no bootstrap has run yet');
 });
+
+test('vote and taste endpoints: rate stories, edit and reset learned preferences', async () => {
+  const { items } = await walk('mode=latest&limit=5');
+  assert.ok(items.length >= 2);
+  const [first, second] = items;
+
+  assert.equal((await me.post(`/api/fresh/${first.id}/vote`, { vote: 99 })).status, 400);
+  assert.equal((await me.post(`/api/fresh/${first.id}/vote`, { vote: 1 })).data.vote, 1);
+  assert.equal((await me.post(`/api/fresh/${second.id}/vote`, { vote: -1 })).data.vote, -1);
+
+  const after = (await walk('mode=latest&limit=10')).items;
+  assert.equal(after.find((i) => i.id === first.id)?.vote, 1);
+  assert.equal(after.find((i) => i.id === second.id)?.vote, -1);
+
+  const tasteBefore = await me.get('/api/fresh/taste');
+  assert.equal(tasteBefore.status, 200);
+  assert.equal(tasteBefore.data.stats.up, 1);
+  assert.equal(tasteBefore.data.stats.down, 1);
+
+  const saved = await me.put('/api/fresh/taste', { learned: 'More of:\n- systems engineering' });
+  assert.equal(saved.status, 200);
+  assert.match(saved.data.learned, /systems engineering/);
+  assert.match((await me.get('/api/fresh/taste')).data.learned, /systems engineering/);
+
+  assert.equal((await me.post('/api/fresh/taste/reset')).status, 200);
+  assert.equal((await me.get('/api/fresh/taste')).data.learned, '');
+});

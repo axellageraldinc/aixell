@@ -96,6 +96,10 @@ export function createFresh({ scroller, ask }) {
         { label: t('feed.card.copyLink'), icon: 'copy', action: async () => notify((await copyText(item.url)) ? t('feed.card.linkCopied') : t('common.copyFailed')) },
       ], t('feed.card.actions'));
     });
+    const upBtn = h('button', { type: 'button', className: 'fr-act fr-vote-up', 'aria-pressed': String(item.vote === 1), 'aria-label': item.vote === 1 ? t('feed.card.unlike') : t('feed.card.like'), title: t('feed.card.like'), 'data-act': 'vote-up', 'data-testid': 'fresh-vote-up' }, icon('thumbs-up', 18));
+    upBtn.addEventListener('click', () => toggleVote(item, 1));
+    const downBtn = h('button', { type: 'button', className: 'fr-act fr-vote-down', 'aria-pressed': String(item.vote === -1), 'aria-label': item.vote === -1 ? t('feed.card.undislike') : t('feed.card.dislike'), title: t('feed.card.dislike'), 'data-act': 'vote-down', 'data-testid': 'fresh-vote-down' }, icon('thumbs-down', 18));
+    downBtn.addEventListener('click', () => toggleVote(item, -1));
     const saveBtn = h('button', { type: 'button', className: 'fr-act', 'aria-pressed': String(item.saved), 'aria-label': item.saved ? t('feed.card.unsave') : t('feed.card.save'), title: t('feed.card.save'), 'data-act': 'save' }, icon('bookmark', 20));
     saveBtn.addEventListener('click', () => toggleSave(item, saveBtn));
     const askBtn = h('button', { type: 'button', className: 'btn btn-sm btn-primary fr-ask', 'data-act': 'ask', 'data-testid': 'fresh-ask' }, icon('message-circle', 16), t('feed.reader.ask', { agent: agentLabel(state.agent) }));
@@ -132,7 +136,7 @@ export function createFresh({ scroller, ask }) {
         item.why ? h('p', { className: 'fr-why' }, h('b', {}, t('feed.reader.why')), ' ', item.why) : null,
         repo,
         corroborated),
-      h('footer', { className: 'fr-actions' }, askBtn, readBtn, h('span', { className: 'fr-spacer' }), saveBtn, out));
+      h('footer', { className: 'fr-actions' }, askBtn, readBtn, h('span', { className: 'fr-spacer' }), upBtn, downBtn, saveBtn, out));
     seen.track(article);
     return article;
   }
@@ -161,7 +165,23 @@ export function createFresh({ scroller, ask }) {
   function open(item) {
     markRead(item, list.querySelector(`[data-id="${item.id}"]`));
     signal(item.id, 'open');
-    import('./fresh-reader.js').then(({ openReader }) => openReader({ id: item.id, item, ask, onSave: (saved) => { item.saved = saved; syncSave(item); } }));
+    import('./fresh-reader.js').then(({ openReader }) => openReader({ id: item.id, item, ask, onSave: (saved) => { item.saved = saved; syncSave(item); }, onVote: (vote) => { item.vote = vote; syncVote(item); } }));
+  }
+  function syncVote(item) {
+    const cardEl = list.querySelector(`[data-id="${item.id}"]`);
+    const up = cardEl?.querySelector('[data-act="vote-up"]');
+    const down = cardEl?.querySelector('[data-act="vote-down"]');
+    if (up) { up.setAttribute('aria-pressed', String(item.vote === 1)); up.setAttribute('aria-label', item.vote === 1 ? t('feed.card.unlike') : t('feed.card.like')); }
+    if (down) { down.setAttribute('aria-pressed', String(item.vote === -1)); down.setAttribute('aria-label', item.vote === -1 ? t('feed.card.undislike') : t('feed.card.dislike')); }
+  }
+  async function toggleVote(item, dir) {
+    const prev = item.vote ?? 0;
+    const next = prev === dir ? 0 : dir;
+    item.vote = next;
+    syncVote(item);
+    notify(next === 1 ? t('feed.card.liked') : next === -1 ? t('feed.card.disliked') : t('feed.card.voteCleared'));
+    try { await api(`/api/fresh/${item.id}/vote`, { method: 'POST', body: { vote: next } }); }
+    catch { item.vote = prev; syncVote(item); notify(t('feed.card.voteFailed')); }
   }
   function syncSave(item) {
     const btn = list.querySelector(`[data-id="${item.id}"] [data-act="save"]`);

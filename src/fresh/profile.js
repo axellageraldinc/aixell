@@ -40,8 +40,12 @@ export function reloadCategories(opts) {
 }
 reloadCategories();
 
-// Handed to System One as the reader's "state" on every scoring call.
-export const PROFILE = loadTaste();
+// Handed to System One as the reader's "state" on every scoring call. Updated in place when daily learning runs.
+export let PROFILE = loadTaste();
+export function reloadTaste(opts) {
+  PROFILE = loadTaste(opts);
+  return PROFILE;
+}
 
 // The active filter rules, flattened from the packs. `drop` rules hide a story outright; `soft`
 // rules hide it unless the rule's `unless` names another rule that matches; `allow` rules only

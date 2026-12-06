@@ -34,7 +34,7 @@ test('render: an unknown slot is an error, a missing value is an error', () => {
 
 test('every shipped prompt is English and language-neutral', () => {
   const files = fs.readdirSync(PROMPT_DIR).filter((name) => name.endsWith('.md'));
-  assert.deepEqual(files.sort(), ['dedupe.md', 'quality.md', 'terms.md', 'threads.md', 'writer.md']);
+  assert.deepEqual(files.sort(), ['dedupe.md', 'learn.md', 'quality.md', 'terms.md', 'threads.md', 'writer.md']);
   for (const name of files) {
     const text = template(name.replace(/\.md$/, ''));
     assert.doesNotMatch(text, COUNTRY_RE, `${name} must not name a country or another language`);

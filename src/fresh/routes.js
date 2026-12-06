@@ -6,7 +6,7 @@ import { reloadCategories } from './profile.js';
 import { categoryEditorView, saveCategories } from './categories.js';
 import { ingest as ingestConnector } from '../connectors/ingest.js';
 import * as glossary from './glossary.js';
-import { actOn, addSource, bootstrapProgress, runBootstrap, runXSlots, freshStatus, getFreshSettings, hasImage, imageFile, ingest, ingestToken, listFresh, localeInfo, searchFresh, similarFresh, embeddingStatus, markSeen, pollFresh, readerOf, refreshNow, removeSource, setFreshSettings, signalOn, sourcesView, toggleSource } from './index.js';
+import { actOn, addSource, bootstrapProgress, runBootstrap, runXSlots, freshStatus, getFreshSettings, hasImage, imageFile, ingest, ingestToken, listFresh, localeInfo, searchFresh, similarFresh, embeddingStatus, markSeen, pollFresh, readerOf, refreshNow, removeSource, resetTasteLearned, runTasteLearn, saveTasteLearned, setFreshSettings, signalOn, sourcesView, tasteInfo, toggleSource, voteOn } from './index.js';
 
 const ID = /^[a-f0-9]{16}$/;
 const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
@@ -108,6 +108,17 @@ export async function freshRoute(req, res, url) {
     try { return sendJson(res, 200, glossary.setDecision(decodeURIComponent(b), body.decision, { form: typeof body.form === 'string' ? body.form : '', bad: body.bad })); }
     catch (err) { throw new HttpError(400, err.message, 'bad_term'); }
   }
+  if (a === 'taste' && !b && method === 'GET') return sendJson(res, 200, tasteInfo());
+  if (a === 'taste' && !b && method === 'PUT') {
+    const body = await readJson(req, 8192);
+    if (typeof body.learned !== 'string') throw new HttpError(400, 'learned must be a string.', 'bad_taste');
+    return sendJson(res, 200, saveTasteLearned(body.learned));
+  }
+  if (a === 'taste' && b === 'learn' && method === 'POST') {
+    const body = await readJson(req, 1024).catch(() => ({}));
+    return sendJson(res, 200, await runTasteLearn({ force: Boolean(body?.force) }));
+  }
+  if (a === 'taste' && b === 'reset' && method === 'POST') return sendJson(res, 200, resetTasteLearned());
   if (a === 'ingest-token' && method === 'GET') return sendJson(res, 200, { token: ingestToken() });
   if (a === 'sources' && method === 'POST') {
     const body = await readJson(req, 4096);
@@ -141,6 +152,12 @@ export async function freshRoute(req, res, url) {
       const out = signalOn(a, body.kind, body.ms);
       if (!out) throw new HttpError(400, 'Unknown signal, or the item does not exist.', 'bad_signal');
       if (out.limited) throw new HttpError(429, 'Too many signals.', 'rate_limited');
+      return sendJson(res, 200, out);
+    }
+    if (b === 'vote' && method === 'POST') {
+      const body = await readJson(req, 1024);
+      const out = voteOn(a, body.vote);
+      if (!out) throw new HttpError(400, 'Invalid vote, or the item does not exist.', 'bad_vote');
       return sendJson(res, 200, out);
     }
     if (['save', 'unsave', 'hide', 'read'].includes(b) && method === 'POST') {

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { CATEGORIES, HALF_LIFE_H } from './profile.js';
 import { content } from './content.js';
+import { loadPrefs, preferenceAdjustment } from './learn.js';
 import * as store from './store.js';
 
 // "For you": the timeline is ranked like a social feed. Every ready card has a score
@@ -21,8 +22,9 @@ export const LANG_BOOST = 0.08; // a card from a language-restricted source that
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function scoreRow(row, { now = Date.now() } = {}) {
-  const relevance = clamp(row.rel ?? 0.4, 0, 1.6);
+export function scoreRow(row, { now = Date.now(), vec = null, prefs = null } = {}) {
+  const pref = preferenceAdjustment(row, vec, prefs);
+  const relevance = clamp((row.rel ?? 0.4) + pref, 0, 1.8);
   const ageH = Math.max(0, (now - row.published) / 3_600_000);
   const fresh = 0.5 ** (ageH / (HALF_LIFE_H[row.cat] ?? 18));
   const corroboration = 1 + 0.25 * Math.min(3, (row.outlets ?? 1) - 1);
@@ -107,12 +109,14 @@ export function diversify(items, vecs, { threshold = 0.6, factor = 0.6, head = 3
   return [...out, ...rest];
 }
 
-export function rankIds({ cat = '', now = Date.now(), seed = 'x', vecsOf = null } = {}) {
+export function rankIds({ cat = '', now = Date.now(), seed = 'x', vecsOf = null, prefs = loadPrefs() } = {}) {
   const pool = store.rankPool(now - WINDOW_MS, CATEGORIES[cat] ? cat : '');
-  const scored = pool.map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.4, seen: Boolean(row.seen_at || row.read_at), score: scoreRow(row, { now }) }))
+  const needPoolVecs = Boolean(vecsOf && (prefs?.posVec || prefs?.negVec));
+  const poolVecs = needPoolVecs ? vecsOf(pool.map((r) => r.id)) : null;
+  const scored = pool.map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.4, seen: Boolean(row.seen_at || row.read_at), score: scoreRow(row, { now, vec: poolVecs?.get(row.id) ?? null, prefs }) }))
     .sort((a, b) => b.score - a.score).slice(0, POOL_MAX);
   const opts = { cat: CATEGORIES[cat] ? cat : '', seed };
-  const spread = (list) => (vecsOf ? diversify(list, vecsOf(list.slice(0, 300).map((s) => s.id))) : list);
+  const spread = (list) => (vecsOf ? diversify(list, poolVecs ?? vecsOf(list.slice(0, 300).map((s) => s.id))) : list);
   return [...mix(spread(scored.filter((s) => !s.seen)), opts), ...mix(spread(scored.filter((s) => s.seen)), opts)].map((s) => s.id);
 }
 

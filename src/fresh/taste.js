@@ -44,4 +44,36 @@ export function tasteSource({ settings = config.fresh ?? {}, dataDir = config.da
   return { text: DEFAULT_PROFILE, from: 'defaults' };
 }
 
-export const loadTaste = (opts = {}) => tasteSource(opts).text;
+export const learnedTastePath = (dataDir = config.dataDir) => path.join(dataDir, 'taste-learned.md');
+const learnedHistoryPath = (dataDir = config.dataDir) => path.join(dataDir, 'taste-history.jsonl');
+
+export function loadLearnedTaste({ dataDir = config.dataDir } = {}) {
+  try {
+    return fs.readFileSync(learnedTastePath(dataDir), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function saveLearnedTaste(text, { dataDir = config.dataDir, note = '', now = Date.now() } = {}) {
+  const clean = String(text ?? '').trim();
+  const file = learnedTastePath(dataDir);
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  if (!clean) {
+    try { fs.unlinkSync(file); } catch { /* already gone */ }
+  } else {
+    const tmp = `${file}.tmp-${process.pid}`;
+    fs.writeFileSync(tmp, `${clean}\n`, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+  }
+  try {
+    fs.appendFileSync(learnedHistoryPath(dataDir), `${JSON.stringify({ at: now, note, learned: clean })}\n`, { mode: 0o600 });
+  } catch { /* history is best-effort */ }
+  return clean;
+}
+
+export function loadTaste(opts = {}) {
+  const base = tasteSource(opts).text;
+  const learned = loadLearnedTaste(opts);
+  return learned ? `${base}\n\nLearned preferences (from daily thumbs up/down feedback):\n${learned}` : base;
+}

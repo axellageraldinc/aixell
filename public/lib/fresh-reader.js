@@ -18,10 +18,12 @@ function blockNode(block) {
   return h('p', {}, block.t);
 }
 
-export function openReader({ id, item, ask, onSave }) {
+export function openReader({ id, item, ask, onSave, onVote }) {
   const opener = document.activeElement;
   const close = h('button', { type: 'button', className: 'ibtn', 'aria-label': t('common.close'), title: `${t('common.close')} (Esc)` }, icon('x', 20));
   const body = h('div', { className: 'fr-r-body', tabindex: '0' });
+  const up = h('button', { type: 'button', className: 'fr-act fr-vote-up', 'aria-pressed': String(item.vote === 1), 'aria-label': item.vote === 1 ? t('feed.card.unlike') : t('feed.card.like'), title: t('feed.card.like'), 'data-act': 'vote-up' }, icon('thumbs-up', 16));
+  const down = h('button', { type: 'button', className: 'fr-act fr-vote-down', 'aria-pressed': String(item.vote === -1), 'aria-label': item.vote === -1 ? t('feed.card.undislike') : t('feed.card.dislike'), title: t('feed.card.dislike'), 'data-act': 'vote-down' }, icon('thumbs-down', 16));
   const save = h('button', { type: 'button', className: 'btn btn-sm fr-r-save', 'aria-pressed': String(item.saved) }, icon('bookmark', 16), h('span', {}, item.saved ? t('common.saved') : t('common.save')));
   const source = h('a', { className: 'btn btn-sm', href: item.url, target: '_blank', rel: 'noopener noreferrer', onClick: () => signal(id, 'open') }, icon('external-link', 16), t('feed.reader.source'));
   const tanya = h('button', { type: 'button', className: 'btn btn-sm btn-primary', 'data-testid': 'reader-ask' }, icon('message-circle', 16), t('feed.reader.ask', { agent: agentLabel(state.agent) }));
@@ -31,7 +33,7 @@ export function openReader({ id, item, ask, onSave }) {
       h('span', { className: 'fh-v-who' }, h('b', { className: 'fh-v-title' }, item.sourceName), h('small', { className: 'fh-v-when' }, `${agoShort(item.ts)} · ${item.catLabel}`)),
       close),
     body,
-    h('div', { className: 'fh-v-foot fr-r-foot' }, tanya, save, source));
+    h('div', { className: 'fh-v-foot fr-r-foot' }, tanya, up, down, save, source));
   const overlay = h('div', { className: 'fh-viewer fr-reader' }, card);
 
   // Time spent here (only while the page is visible) goes to the server when the reader closes; reaching the end of the text is a
@@ -61,6 +63,25 @@ export function openReader({ id, item, ask, onSave }) {
   close.addEventListener('click', shut);
   overlay.addEventListener('mousedown', (event) => { if (event.target === overlay) shut(); });
   tanya.addEventListener('click', () => { signal(id, 'ask'); shut(); ask(item); });
+  const paintVote = (v) => {
+    up.setAttribute('aria-pressed', String(v === 1));
+    up.setAttribute('aria-label', v === 1 ? t('feed.card.unlike') : t('feed.card.like'));
+    down.setAttribute('aria-pressed', String(v === -1));
+    down.setAttribute('aria-label', v === -1 ? t('feed.card.undislike') : t('feed.card.dislike'));
+  };
+  let curVote = item.vote ?? 0;
+  const doVote = async (dir) => {
+    const prev = curVote;
+    const next = prev === dir ? 0 : dir;
+    curVote = next;
+    paintVote(next);
+    onVote?.(next);
+    notify(next === 1 ? t('feed.card.liked') : next === -1 ? t('feed.card.disliked') : t('feed.card.voteCleared'));
+    try { await api(`/api/fresh/${id}/vote`, { method: 'POST', body: { vote: next } }); }
+    catch { curVote = prev; paintVote(prev); onVote?.(prev); notify(t('feed.card.voteFailed')); }
+  };
+  up.addEventListener('click', () => doVote(1));
+  down.addEventListener('click', () => doVote(-1));
   save.addEventListener('click', async () => {
     const next = save.getAttribute('aria-pressed') !== 'true';
     save.setAttribute('aria-pressed', String(next));

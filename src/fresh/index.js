@@ -31,6 +31,7 @@ import { content } from './content.js';
 import { timezone } from '../time.js';
 import { resolveItems } from './links.js';
 import { groupThreads } from './threads.js';
+import { learnTaste, resetLearnedTaste, tasteView, updateLearnedTaste } from './learn.js';
 import * as store from './store.js';
 import * as vectors from './vectors.js';
 import { createScheduler } from '../scheduler/scheduler.js';
@@ -845,7 +846,7 @@ function present(row) {
     id: row.id, url: row.url, title: row.title_local || row.title, original: row.title, summary: row.summary ?? '', why: row.why ?? '',
     topics: row.topics ? JSON.parse(row.topics) : [], source: row.source, sourceName: nameOf(row.source, meta), cat: row.cat, catLabel: CATEGORIES[row.cat] ?? '',
     ts: row.published, outlets: row.outlets, also: also.map((s) => nameOf(s, null)).slice(0, 5), image: row.image ? `/api/fresh/img/${row.id}` : '',
-    lang: meta.lang ?? '', saved: Boolean(row.saved), read: Boolean(row.read_at), points: meta.points ?? 0, translated: Boolean(row.llm),
+    lang: meta.lang ?? '', saved: Boolean(row.saved), read: Boolean(row.read_at), vote: row.vote ?? 0, points: meta.points ?? 0, translated: Boolean(row.llm),
     seen: Boolean(row.seen_at), alert: row.flag === 'stack', kind: row.kind ?? '', buzz: [...new Set(also.filter((s) => s === 'x' || s === 'bluesky' || ((s === 'hn' || s === 'localllama') && s !== row.source)).map((s) => BUZZ[s]))],
     gh: meta.gh ? { repo: meta.gh.repo, stars: meta.gh.stars, d24: meta.gh.d24 ?? 0, d7: meta.gh.d7 ?? 0, today: meta.gh.today ?? 0, lang: meta.gh.lang ?? '', license: meta.gh.license ?? '', coba: meta.gh.coba ?? '' } : null,
   };
@@ -890,8 +891,22 @@ export const embeddingStatus = () => vectors.coverage(agent);
 export const pollFresh = (since) => ({ count: store.countSince(since), newest: store.newestReady().t ?? 0, running: Boolean(running) });
 export const freshStatus = () => ({
   ...lastRun, running: Boolean(running), enabled: settings.enabled, ...store.stats(), queue: store.queueSizes(), llm: llmUsage(agent),
-  x: xStatusView(), scheduler: scheduler.list(), bluesky: sourceStatus('bluesky'), steam: sourceStatus('steam'), github: sourceStatus('github'),
+  x: xStatusView(), scheduler: scheduler.list(), taste: tasteInfo(), bluesky: sourceStatus('bluesky'), steam: sourceStatus('steam'), github: sourceStatus('github'),
 });
+
+export function voteOn(id, vote) {
+  if (!store.getItem(id)) return null;
+  const n = Number(vote);
+  if (![1, 0, -1].includes(n)) return null;
+  const saved = store.setVote(id, n);
+  return { ok: true, vote: saved };
+}
+
+const nextTasteRun = () => scheduler.list().find((j) => j.id === 'taste:learn')?.nextDue ?? null;
+export const tasteInfo = () => tasteView({ nextRun: nextTasteRun() });
+export const saveTasteLearned = (text) => ({ ok: true, learned: updateLearnedTaste(text) });
+export const runTasteLearn = ({ force = false } = {}) => learnTaste(agent, { force });
+export const resetTasteLearned = () => resetLearnedTaste();
 
 export function actOn(id, action) {
   if (!store.getItem(id)) return null;
@@ -967,6 +982,7 @@ export function startFresh(freshAgent) {
   initNotify();
   scheduler.add({ id: 'connector:x', schedule: { every: '5m' }, timeoutMs: 120_000, overlap: 'skip', run: () => xTick() });
   scheduler.add({ id: 'notify:tick', schedule: { every: '5m' }, timeoutMs: 120_000, overlap: 'skip', run: () => notifyTick(settings.notify, { idle: !running }).catch(() => {}) });
+  scheduler.add({ id: 'taste:learn', schedule: { at: ['01:00'] }, timeoutMs: 120_000, overlap: 'skip', run: () => learnTaste(agent).catch((err) => console.warn(`[fresh] daily taste learning failed: ${err.message}`)) });
   firstRound = true;
   schedule();
   scheduler.start();
