@@ -75,6 +75,7 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
     return h('div', { className: 'fr-s-x', 'data-testid': 'fresh-x' },
       h('label', { className: 'fr-s-row' }, h('span', { className: 'fr-s-name' }, h('b', {}, t('feed.x.title', { provider: x.provider || 'search provider' })), h('small', {}, t('feed.x.subtitle'))), on),
       h('p', { className: 'fr-s-cost', 'data-testid': 'fresh-x-cost' }, t('feed.x.today', { n: x.callsToday ?? 0, cap: x.cap ?? 7, cost: money(x.costToday, x.currency) }), h('br'), t('feed.x.month', { n: x.callsMonth ?? 0, cost: money(x.costMonth, x.currency) })),
+      x.watchedCount ? h('p', { className: 'fr-s-handles', 'data-testid': 'fresh-x-watched' }, t('feed.x.watched', { n: x.watchedCount })) : null,
       x.slots?.length ? h('ul', { className: 'fr-s-slots', 'data-testid': 'fresh-x-slots' }, x.slots.map(slotLine)) : null,
       h('details', { className: 'dlg-details', 'data-testid': 'fresh-x-handles' }, h('summary', {}, t('feed.x.learned')),
         learned.length ? learned : h('p', { className: 'dlg-note' }, t('feed.x.learned.empty'))));
@@ -343,13 +344,43 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
       h('label', { className: 'fr-s-row' }, h('span', {}, t('feed.auto.interval')), interval));
 
     // -- sources, one group per category; Bluesky, Steam and X have their own section
+    const KIND_LABELS = {
+      rss: t('feed.source.kind.rss'),
+      youtube: t('feed.source.kind.youtube'),
+      yt: t('feed.source.kind.youtube'),
+      'x-account': t('feed.source.kind.xAccount'),
+      'github-user': t('feed.source.kind.githubUser'),
+      'github-releases': t('feed.source.kind.githubRepo'),
+      github: t('feed.source.kind.githubRepo'),
+      'github-hype': t('feed.source.kind.githubHype'),
+      ghsa: t('feed.source.kind.ghsa'),
+      hn: t('feed.source.kind.hn'),
+      bluesky: t('feed.source.kind.bluesky'),
+      steam: t('feed.source.kind.steam'),
+    };
+    const ADD_KINDS = [
+      ['auto', t('feed.source.type.auto'), t('feed.source.addPlaceholder')],
+      ['youtube', t('feed.source.type.youtube'), t('feed.source.placeholder.youtube')],
+      ['x-account', t('feed.source.type.xAccount'), t('feed.source.placeholder.xAccount')],
+      ['github-user', t('feed.source.type.githubUser'), t('feed.source.placeholder.githubUser')],
+      ['github-releases', t('feed.source.type.githubRepo'), t('feed.source.placeholder.githubRepo')],
+      ['bluesky', t('feed.source.type.bluesky'), t('feed.source.placeholder.bluesky')],
+      ['rss', t('feed.source.type.rss'), t('feed.source.placeholder.rss')],
+    ];
     const sourceRow = (s) => {
       const on = h('input', { type: 'checkbox', className: 'toggle toggle-sm', 'aria-label': t('feed.source.enable', { name: s.name }) });
       on.checked = s.on;
       on.addEventListener('change', () => api(`/api/fresh/sources/${s.id}`, { method: 'PATCH', body: { on: on.checked } }).then(() => { changed = true; }).catch((e) => notify(e.message)));
-      const status = s.ok === false ? h('small', { className: 'fr-s-bad', title: s.error }, t('feed.source.failed', { n: s.fails })) : s.ok ? h('small', {}, t('feed.items', { count: s.count })) : h('small', {}, t('feed.source.unchecked'));
+      const status = s.ok === false
+        ? h('small', { className: 'fr-s-bad', title: s.error }, t('feed.source.failed', { n: s.fails }))
+        : s.ok
+          ? h('small', {}, t('feed.items', { count: s.count }))
+          : s.note
+            ? h('small', { title: s.note }, s.note)
+            : h('small', {}, t('feed.source.unchecked'));
       const remove = s.custom ? h('button', { type: 'button', className: 'ibtn', 'aria-label': t('feed.source.remove', { name: s.name }), onClick: async () => { await api(`/api/fresh/sources/${s.id}`, { method: 'DELETE' }).catch((e) => notify(e.message)); changed = true; paint(); } }, icon('trash', 16)) : null;
-      return h('div', { className: 'fr-s-src', 'data-id': s.id }, h('span', { className: 'fr-s-name' }, h('b', {}, s.name), h('small', {}, s.kind)), status, on, remove);
+      const kindLabel = KIND_LABELS[s.type] ?? KIND_LABELS[s.kind] ?? s.kind;
+      return h('div', { className: 'fr-s-src', 'data-id': s.id, 'data-type': s.type ?? s.kind }, h('span', { className: 'fr-s-name' }, h('b', {}, s.name), h('small', {}, kindLabel)), status, on, remove);
     };
     const real = data.sources.filter((s) => !s.virtual);
     const groups = Object.entries(data.categories).map(([cid, label]) => {
@@ -358,17 +389,35 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
     });
     const orphans = real.filter((s) => !data.categories[s.cat]);
     if (orphans.length) groups.push(h('div', { className: 'fr-s-group', 'data-cat': '' }, h('h4', {}, t('feed.source.group', { label: t('feed.cats.other'), n: orphans.length })), h('div', { className: 'fr-s-list' }, orphans.map(sourceRow))));
-    const url = h('input', { type: 'text', className: 'input input-sm', placeholder: t('feed.source.addPlaceholder'), 'aria-label': t('feed.source.addLabel'), 'data-testid': 'fresh-add-url', autocomplete: 'off', spellcheck: 'false' });
-    const cat = h('select', { className: 'select select-sm', 'aria-label': t('feed.source.category') }, Object.entries(data.categories).map(([v, l]) => h('option', { value: v, selected: v === 'ai' }, l)));
+    const kindSel = h('select', { className: 'select select-sm', 'aria-label': t('feed.source.typeLabel'), 'data-testid': 'fresh-add-kind' }, ADD_KINDS.map(([v, l]) => h('option', { value: v }, l)));
+    const url = h('input', { type: 'text', className: 'input input-sm', placeholder: ADD_KINDS[0][2], 'aria-label': t('feed.source.addLabel'), 'data-testid': 'fresh-add-url', autocomplete: 'off', spellcheck: 'false' });
+    kindSel.addEventListener('change', () => {
+      const entry = ADD_KINDS.find(([v]) => v === kindSel.value) ?? ADD_KINDS[0];
+      url.placeholder = entry[2];
+    });
+    const catKeys = Object.keys(data.categories);
+    const defaultCat = data.categories.ai ? 'ai' : catKeys[0];
+    const cat = h('select', { className: 'select select-sm', 'aria-label': t('feed.source.category'), 'data-testid': 'fresh-add-cat' }, Object.entries(data.categories).map(([v, l]) => h('option', { value: v, selected: v === defaultCat }, l)));
     const msg = h('small', { className: 'fr-s-msg', role: 'status' });
     const add = h('button', { type: 'button', className: 'btn btn-sm btn-primary', 'data-testid': 'fresh-add' }, t('feed.source.add'));
-    add.addEventListener('click', async () => {
-      if (!url.value.trim()) return;
+    const submitAdd = async () => {
+      if (!url.value.trim() || add.disabled) return;
       add.disabled = true; msg.textContent = t('feed.source.finding');
-      try { await api('/api/fresh/sources', { method: 'POST', body: { url: url.value.trim(), cat: cat.value } }); changed = true; await paint(); notify(t('feed.source.added')); }
-      catch (e) { msg.textContent = e.message; } finally { add.disabled = false; }
-    });
-    const sources = h('section', { 'data-section': 'sources' }, h('h3', {}, t('feed.source.title', { n: real.length })), groups, h('div', { className: 'fr-s-add' }, url, cat, add), msg);
+      try {
+        await api('/api/fresh/sources', { method: 'POST', body: { url: url.value.trim(), cat: cat.value, kind: kindSel.value } });
+        changed = true;
+        await paint();
+        notify(t('feed.source.added'));
+      } catch (e) { msg.textContent = e.message; } finally { add.disabled = false; }
+    };
+    add.addEventListener('click', submitAdd);
+    url.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); submitAdd(); } });
+    const sources = h('section', { 'data-section': 'sources' },
+      h('h3', {}, t('feed.source.title', { n: real.length })),
+      groups,
+      h('p', { className: 'dlg-note fr-s-add-hint' }, t('feed.source.addHint')),
+      h('div', { className: 'fr-s-add' }, url, kindSel, cat, add),
+      msg);
 
     // -- Bluesky, Steam, X
     const social = h('section', { 'data-section': 'social' }, h('h3', {}, t('feed.source.groupSocial')),

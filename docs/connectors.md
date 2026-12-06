@@ -179,9 +179,11 @@ Always use `ctx.fetch` (it checks every hop for private addresses), never `globa
 | `rss` | `url` | RSS 2.0 or Atom; also Mastodon account feeds and any other XML feed |
 | `youtube` | `url` | the channel's Atom feed (`https://www.youtube.com/feeds/videos.xml?channel_id=...`) |
 | `github-releases` | `url`, `label` | a repository's `releases.atom`; stable releases only, `label` goes in front of the version |
+| `github-user` | `url`, `owner` | a GitHub user or organization's new repositories and stable releases across their public repos |
 | `ghsa` | `url` | the GitHub advisories API (`/advisories?ecosystem=...`) |
 | `hn` | `url`, `itemUrl` | the Hacker News story list; `itemUrl` is an optional item template with `{id}` |
 | `bluesky` | `queries`, `languages`, `maxQueries`, `botHandlePattern`, `sinceMinutes`, `retryDelayMs` | Bluesky keyword search through a login |
+| `x-account` | `url`, `handle`, `handles`, `everyHours`, `dailyCap` | watched X accounts batched through a `socialSearch` provider (paid, twice a day) |
 | `x-search` | `slots`, `dailyCap`, `handles`, `learned`, `windowHours`, `minItems` | X search through a `socialSearch` provider (paid) |
 | `github-hype` | `topics`, `queries`, `thresholds`, `trending`, `everyHours` | GitHub search, Trending and star velocity |
 | `steam` | `events`, `everyHours` | the reader's Steam library, wishlist, patch notes and sale events |

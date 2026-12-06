@@ -54,7 +54,7 @@ export async function safeFetch(raw, { timeoutMs = 15_000, maxBytes = 2_000_000,
         chunks.push(chunk);
       }
     }
-    return { status: response.status, url: current, type: response.headers.get('content-type') ?? '', body: Buffer.concat(chunks) };
+    return { status: response.status, url: current, type: response.headers.get('content-type') ?? '', headers: response.headers, body: Buffer.concat(chunks) };
   }
   throw new Error('too many redirects');
 }

@@ -51,6 +51,12 @@ async function xStep(job, deps, step) {
     step.slots.push(line);
     if (out.error === 402 || out.error === 'blocked') break;
   }
+  if (step.attempts < X_BUDGET && deps.runXAccounts) {
+    const out = await deps.runXAccounts();
+    if (out?.items?.length) step.fetched += out.items.length;
+    if (out?.added) step.added += out.added;
+    if (out?.error) job.errors.push(`x accounts: ${String(out.error).slice(0, 120)}`);
+  }
   job.x = { calls: step.calls, cost: step.cost, budget: X_BUDGET };
   return undefined;
 }

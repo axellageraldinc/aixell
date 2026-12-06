@@ -88,7 +88,7 @@ async function fetchBluesky(src) {
 // Only the legacy kinds that have no connector path. The free feed types and the four
 // account-bound types go through the registry.
 const DISPATCH = { 'bluesky-account': fetchBluesky };
-export const KINDS = ['rss', 'youtube', 'github-releases', 'ghsa', 'hn', 'bluesky', 'x-search', 'github-hype', 'steam'];
+export const KINDS = ['rss', 'youtube', 'github-releases', 'github-user', 'ghsa', 'hn', 'bluesky', 'x-account', 'x-search', 'github-hype', 'steam'];
 
 export function fetchSource(src) {
   const fn = DISPATCH[src.legacy ?? src.kind];

@@ -21,7 +21,7 @@ export function buildXQuery({ topic, query, filter = {}, lang = '' } = {}) {
   const parts = [];
   const words = wordsOf(topic ?? query);
   if (words.length) parts.push(words.length === 1 ? words[0] : `(${words.join(' OR ')})`);
-  parts.push('-is:retweet', 'has:links');
+  parts.push('-is:retweet', ...(words.length ? ['has:links'] : ['-is:reply']));
   if (/^[a-z]{2,3}$/i.test(lang)) parts.push(`lang:${lang.toLowerCase()}`);
   const allowed = (filter.allowedHandles ?? []).filter(handleOk);
   const excluded = (filter.excludedHandles ?? []).filter(handleOk);

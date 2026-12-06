@@ -101,7 +101,12 @@ export function fromLegacySource(source) {
     cat: source.cat,
     limit: source.limit,
     name: source.name,
-    config: { url: source.url, ...(source.label ? { label: source.label } : {}) },
+    config: {
+      url: source.url,
+      ...(source.label ? { label: source.label } : {}),
+      ...(source.owner ? { owner: source.owner } : {}),
+      ...(source.handle ? { handle: source.handle } : {}),
+    },
     ...(kind === 'bsky-search' || kind === 'bluesky' ? { legacy: 'bluesky-account' } : {}),
     ...(source.stack ? { stack: true } : {}),
   };

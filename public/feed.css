@@ -420,8 +420,10 @@ html[data-feed-view="home"] .ptr { z-index: 8; top: 52px; box-shadow: 0 2px 10px
 .fr-s-name b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fr-s-name small, .fr-s-src > small { font-size: 12px; color: var(--fgColor-muted); }
 .fr-s-bad { color: var(--fgColor-danger, #cf222e) !important; }
-.fr-s-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.fr-s-add input { flex: 1; min-width: 180px; }
+.fr-s-add-hint { margin: 12px 0 0; }
+.fr-s-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.fr-s-add input { flex: 1 1 220px; min-width: 0; }
+.fr-s-add select { max-width: 100%; }
 .fr-s-quiet { display: flex; align-items: center; gap: 8px; padding: 0 0 6px; font-size: 13px; color: var(--fgColor-muted); }
 .fr-s-quiet[hidden] { display: none; }
 .fr-s-quiet input { flex: 1; min-width: 0; }

@@ -210,6 +210,17 @@ test('sources: validation, SSRF refusal when adding, only custom sources can be 
   assert.equal((await me.patch(`/api/fresh/sources/${target.id}`, { on: false })).status, 200);
   assert.equal((await me.get('/api/fresh/settings')).data.sources.find((s) => s.id === target.id).on, false);
   await me.patch(`/api/fresh/sources/${target.id}`, { on: true });
+
+  // Manually adding and removing a watched X account through the HTTP API.
+  const added = await me.post('/api/fresh/sources', { url: 'karpathy', kind: 'x-account', cat: 'ai' });
+  assert.equal(added.status, 200);
+  assert.equal(added.data.kind, 'x-account');
+  assert.equal(added.data.handle, 'karpathy');
+  const listed = (await me.get('/api/fresh/settings')).data.sources.find((s) => s.id === added.data.id);
+  assert.equal(listed.type, 'x-account');
+  assert.equal(listed.custom, true);
+  assert.equal((await me.post('/api/fresh/sources', { url: 'https://x.com/karpathy/status/123', cat: 'ai' })).status, 400);
+  assert.equal((await me.delete(`/api/fresh/sources/${added.data.id}`)).status, 200);
 });
 
 test('glossary: list entries, validate and save an owner decision', async () => {

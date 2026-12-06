@@ -1,7 +1,7 @@
 // The connector registry: the built-in connector types plus drop-in files from a directory.
 //
 //   const registry = await createRegistry({ dir, builtins })
-//   registry.types()            -> ["bluesky", "ghsa", "github-hype", "github-releases", "hn", "rss", "steam", "x-search", "youtube"]
+//   registry.types()            -> ["bluesky", "ghsa", "github-hype", "github-releases", "github-user", "hn", "rss", "steam", "x-account", "x-search", "youtube"]
 //   registry.get("rss")         -> the Connector, or null
 //   registry.instances(list)    -> [{ id, type, enabled, cat, limit, name, config, schedule, stack?, error? }]
 //
@@ -19,14 +19,16 @@ import { validateConnector } from './contract.js';
 import rss from './rss.js';
 import youtube from './youtube.js';
 import githubReleases from './github-releases.js';
+import githubUser from './github-user.js';
 import ghsa from './ghsa.js';
 import hn from './hn.js';
 import bluesky from './bluesky.js';
+import xAccount from './x-account.js';
 import xSearch from './x-search.js';
 import githubHype from './github-hype.js';
 import steam from './steam.js';
 
-export const BUILTINS = [rss, youtube, githubReleases, ghsa, hn, bluesky, xSearch, githubHype, steam];
+export const BUILTINS = [rss, youtube, githubReleases, githubUser, ghsa, hn, bluesky, xAccount, xSearch, githubHype, steam];
 
 const DEFAULT_LIMIT = 15;
 

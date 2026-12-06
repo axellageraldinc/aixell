@@ -6,6 +6,11 @@ import { settings as deployment } from '../config/instance.js';
 import { resolveSecret } from '../config/secrets.js';
 import { CAT_IDS, PRIMARY_CAT, SECURITY_CAT } from './profile.js';
 import { CATEGORIES, KINDS, discoverFeed, fetchSource } from './feeds.js';
+import { sourceInputOf } from './source-input.js';
+import { resolveYoutubeChannel } from '../connectors/youtube.js';
+import { verifyGithubReleases } from '../connectors/github-releases.js';
+import { resolveGithubUser } from '../connectors/github-user.js';
+import { handlesOf as xHandlesOf, DEFAULT_DAILY_CAP as X_ACCOUNT_CAP } from '../connectors/x-account.js';
 import { createRegistry } from '../connectors/registry.js';
 import { DEFAULT_CONNECTOR_PRESETS, fromLegacySource, legacyKindOf } from '../connectors/presets.js';
 import { ingest as ingestConnector } from '../connectors/ingest.js';
@@ -129,9 +134,14 @@ const secretFor = (ref) => {
   try { return resolveSecret(ref, { dataDir: config.dataDir, allowInline: deployment.allowInlineSecrets === true, env: process.env }); }
   catch { return null; }
 };
-const secretForInstance = (id) => (ref) => {
+const secretForInstance = (id, type = '') => (ref) => {
   const refs = credentialRefs.get(id) ?? {};
-  return secretFor(Object.hasOwn(refs, ref) ? refs[ref] : ref);
+  if (Object.hasOwn(refs, ref)) return secretFor(refs[ref]);
+  if (type === 'github-user' && ref === 'token') {
+    const ghRefs = credentialRefs.get('github') ?? {};
+    if (Object.hasOwn(ghRefs, 'token')) return secretFor(ghRefs.token);
+  }
+  return secretFor(ref);
 };
 
 // The shared cost ledger of the metered connectors: the same file and format the X search code
@@ -165,7 +175,7 @@ async function connectorFetch(url, options) {
 function contextFor(source, signal, { force = false } = {}) {
   return {
     config: source.config,
-    secret: secretForInstance(source.id),
+    secret: secretForInstance(source.id, source.type),
     state: stateFor(source.id),
     fetch: (url, options) => connectorFetch(url, options),
     providers: { get: (capability) => providersNow()?.get(capability) ?? null },
@@ -192,9 +202,10 @@ async function fetchInstance(source, { force = false } = {}) {
 }
 
 const allSources = () => sourcesFromInstances();
-// The free feed sources (the interval-based fetch). The account-bound ones keep their own clocks
-// and credentials and are fetched by fetchAccountSources below.
-const feedSources = () => allSources().filter((s) => s.legacy || !ACCOUNT_TYPES.has(s.type));
+// The free feed sources (the interval-based fetch). The account-bound presets and watched X accounts
+// keep their own clocks and budgets (X is never fetched from a manual refresh).
+const feedSources = () => allSources().filter((s) => s.legacy || (!ACCOUNT_TYPES.has(s.type) && s.type !== 'x-account'));
+const xAccountSources = () => allSources().filter((s) => s.type === 'x-account' && s.enabled !== false && !s.error && !settings.off.includes(s.id));
 // HERMES_WEB_FRESH_OFFLINE=1 (tests): no feed is fetched from the internet; the connectors answer
 // from the local mocks.
 const activeSources = () => (offline() ? [] : feedSources().filter((s) => s.enabled !== false && !s.error && !settings.off.includes(s.id)));
@@ -203,7 +214,21 @@ const nameOf = (id, meta) => (id === 'github' ? 'GitHub' : null) ?? allSources()
 
 export function sourcesView() {
   const health = new Map(store.healthAll().map((h) => [h.source, h]));
-  return allSources().map((s) => ({ id: s.id, name: s.name, kind: s.kind, type: s.type ?? s.kind, cat: s.cat, url: s.url, custom: s.id.startsWith('c-'), virtual: ACCOUNT_TYPES.has(s.type), on: isOn(s.id), ok: health.get(s.id)?.ok ?? null, fails: health.get(s.id)?.fails ?? 0, count: health.get(s.id)?.count ?? 0, error: s.error ?? health.get(s.id)?.error ?? '' }));
+  const hasSocialSearch = Boolean(providersNow()?.get('socialSearch'));
+  return allSources().map((s) => {
+    const h = health.get(s.id);
+    let note = '';
+    if (s.type === 'x-account') {
+      if (!hasSocialSearch) note = 'needs a socialSearch provider';
+      else if (!settings.x.enabled) note = 'X is switched off';
+    }
+    return {
+      id: s.id, name: s.name, kind: s.kind, type: s.type ?? s.kind, cat: s.cat, url: s.url,
+      custom: s.id.startsWith('c-'), virtual: ACCOUNT_TYPES.has(s.type), on: isOn(s.id),
+      ok: h?.ok ?? null, fails: h?.fails ?? 0, count: h?.count ?? 0, error: s.error ?? h?.error ?? '',
+      ...(note ? { note } : {}),
+    };
+  });
 }
 export function toggleSource(id, on) {
   if (!allSources().some((s) => s.id === id)) return false;
@@ -212,23 +237,79 @@ export function toggleSource(id, on) {
   persist();
   return true;
 }
-export async function addSource({ url, cat = PRIMARY_CAT, name = '' }) {
+export async function addSource({ url, cat = PRIMARY_CAT, name = '', kind: hintKind = '' }, { fetch: fetchFn = safeFetch } = {}) {
   if (!CATEGORIES[cat]) throw new Error('unknown category');
   if (settings.custom.length >= 40) throw new Error('too many sources (40 at most)');
-  let kind = 'rss';
-  let feedUrl = String(url).trim();
-  let title = name;
-  const handle = feedUrl.match(/^(?:https?:\/\/bsky\.app\/profile\/|@)([\w.-]+)\/?$/)?.[1];
-  if (handle) { kind = 'bluesky'; feedUrl = handle; title ||= `@${handle}`; }
-  else {
-    if (!/^https?:\/\//i.test(feedUrl)) feedUrl = `https://${feedUrl}`;
-    const found = await discoverFeed(feedUrl);
+  const parsed = sourceInputOf(url, hintKind);
+  if (parsed.error) throw new Error(parsed.error);
+
+  const customName = String(name ?? '').trim();
+  let kind = parsed.kind;
+  let feedUrl = parsed.url;
+  let title = customName || parsed.name || '';
+  let label = '';
+  let owner = '';
+  let handle = '';
+  let hashKey = '';
+
+  if (parsed.kind === 'bluesky') {
+    hashKey = `bluesky|${feedUrl.toLowerCase()}`;
+  } else if (parsed.kind === 'x-account') {
+    handle = parsed.handle;
+    hashKey = `x-account|${handle.toLowerCase()}`;
+  } else if (parsed.kind === 'youtube') {
+    const resolved = await resolveYoutubeChannel(parsed.url, fetchFn);
+    feedUrl = resolved.url;
+    title = customName || resolved.title;
+    hashKey = `youtube|${feedUrl}`;
+  } else if (parsed.kind === 'github-releases') {
+    if (allSources().some((s) => s.type === 'github-releases' && s.url?.toLowerCase() === feedUrl.toLowerCase())) {
+      throw new Error('this source is already added');
+    }
+    await verifyGithubReleases(parsed.url, fetchFn);
+    label = customName || parsed.label;
+    title = customName || parsed.name;
+    hashKey = `github-releases|${feedUrl.toLowerCase()}`;
+  } else if (parsed.kind === 'github-user') {
+    if (allSources().some((s) => s.type === 'github-user' && s.url?.toLowerCase() === feedUrl.toLowerCase())) {
+      throw new Error('this source is already added');
+    }
+    const ghToken = secretForInstance('github', 'github-user')('token');
+    const resolved = await resolveGithubUser(parsed.owner, fetchFn, { token: ghToken });
+    owner = resolved.owner;
+    feedUrl = resolved.url;
+    title = customName || resolved.title;
+    hashKey = `github-user|${owner.toLowerCase()}`;
+  } else {
+    const found = await discoverFeed(parsed.url);
     feedUrl = found.url;
-    title ||= found.title;
+    title = customName || found.title;
+    hashKey = `rss|${feedUrl}`;
   }
-  const id = `c-${crypto.createHash('sha1').update(`${kind}|${feedUrl}`).digest('hex').slice(0, 8)}`;
-  if (allSources().some((s) => s.id === id)) throw new Error('this source is already added');
-  const source = { id, name: String(title).slice(0, 60), kind, cat, url: feedUrl };
+
+  const id = `c-${crypto.createHash('sha1').update(hashKey).digest('hex').slice(0, 8)}`;
+  const existing = allSources();
+  const sameUrl = (s) => {
+    if (!s.url) return false;
+    if (kind === 'youtube') return s.type === 'youtube' && s.url === feedUrl;
+    if (kind === 'x-account') return s.type === 'x-account' && s.url.toLowerCase() === feedUrl.toLowerCase();
+    if (kind === 'github-user') return s.type === 'github-user' && s.url.toLowerCase() === feedUrl.toLowerCase();
+    if (kind === 'github-releases') return s.type === 'github-releases' && s.url.toLowerCase() === feedUrl.toLowerCase();
+    if (kind === 'bluesky') return s.kind === 'bluesky' && s.url.toLowerCase() === feedUrl.toLowerCase();
+    return s.type === 'rss' && s.url === feedUrl;
+  };
+  if (existing.some((s) => s.id === id || sameUrl(s))) throw new Error('this source is already added');
+
+  const source = {
+    id,
+    name: String(title || feedUrl).slice(0, 60),
+    kind,
+    cat,
+    url: feedUrl,
+    ...(label ? { label: String(label).slice(0, 60) } : {}),
+    ...(owner ? { owner } : {}),
+    ...(handle ? { handle } : {}),
+  };
   settings.custom.push(source);
   persist();
   return source;
@@ -310,7 +391,7 @@ async function triageNew() {
     const meta = JSON.parse(row.meta ?? '{}');
     // Steam's own cards (patch notes, releases, sale summaries) are already known to be wanted.
     if (meta.via === 'steam') { store.setTriage(row.id, { cat: CAT_IDS[0], rel: 0.85, ban: 0, status: 'new' }); continue; }
-    toJudge.push({ id: row.id, title: row.title, snippet: meta.snippet ?? '', cat: row.cat, source: row.source, handle: meta.handle, flag: row.flag, release: meta.release, substantial: meta.substantial, gh: Boolean(meta.gh), lang: meta.lang });
+    toJudge.push({ id: row.id, title: row.title, snippet: meta.snippet ?? '', cat: row.cat, source: row.source, handle: meta.handle, watched: Boolean(meta.watched), flag: row.flag, release: meta.release, substantial: meta.substantial, gh: Boolean(meta.gh), lang: meta.lang });
   }
   const verdicts = await triage(agent, toJudge);
   let kept = 0;
@@ -327,7 +408,7 @@ async function triageNew() {
     // When the model names none, setTriage coalesces to the category the card came in with.
     store.setTriage(it.id, { cat: it.gh ? null : v.cat, rel: v.rel, ban: v.ban, status: wanted ? 'new' : 'skip' });
     if (wanted) { store.setScore(it.id, (store.getItem(it.id)?.score ?? 0) + v.rel * 3); kept += 1; }
-    if (it.handle) noteHandle(it.handle, wanted, 1, it.lang, xLearnContext());
+    if (it.handle && !it.watched) noteHandle(it.handle, wanted, 1, it.lang, xLearnContext());
   }
   return kept;
 }
@@ -578,25 +659,94 @@ function xContext(signal) {
   ctx.enabled = settings.x.enabled && isOn('x');
   return ctx;
 }
+async function xAccountsTick({ force = false } = {}) {
+  if (!agent || !settings.x.enabled) return { added: 0, items: [] };
+  const sources = xAccountSources();
+  if (!sources.length) return { added: 0, items: [] };
+  const connector = registry.get('x-account');
+  if (!connector) return { added: 0, items: [] };
+  if (!providersNow()?.get('socialSearch')) return { added: 0, items: [] };
+
+  const byHandle = new Map();
+  const handles = [];
+  for (const s of sources) {
+    for (const h of xHandlesOf(s.config)) {
+      const key = h.toLowerCase();
+      if (!byHandle.has(key)) { byHandle.set(key, s); handles.push(h); }
+    }
+  }
+  if (!handles.length) return { added: 0, items: [] };
+
+  const xSource = allSources().find((s) => s.id === 'x');
+  const dailyCap = Number.isFinite(xSource?.config?.dailyCap) ? xSource.config.dailyCap : X_ACCOUNT_CAP;
+  const xState = stateFor('x-accounts');
+  const prevRuns = xState.get('x-account-runs', {}) ?? {};
+  const batchCtx = {
+    config: { id: 'x-accounts', handles, dailyCap, cat: PRIMARY_CAT },
+    secret: secretForInstance('x'),
+    state: xState,
+    fetch: (url, options) => connectorFetch(url, options),
+    providers: { get: (capability) => providersNow()?.get(capability) ?? null },
+    budget,
+    log: console,
+    signal: AbortSignal.timeout(90_000),
+    now: () => Date.now(),
+    timezone: deployment.timezone ?? 'UTC',
+    enabled: settings.x.enabled,
+    force,
+  };
+  try {
+    const found = await connector.fetch(batchCtx);
+    const nextRuns = xState.get('x-account-runs', {}) ?? {};
+    const counts = new Map();
+    const attributed = [];
+    for (const item of found ?? []) {
+      const key = String(item.meta?.handle ?? '').toLowerCase();
+      const src = byHandle.get(key);
+      if (!src) continue;
+      counts.set(src.id, (counts.get(src.id) ?? 0) + 1);
+      const label = src.name.startsWith('@') ? src.name : `@${item.meta.handle}`;
+      attributed.push({ ...item, source: src.id, cat: src.cat, name: `X · ${label}` });
+    }
+    for (const [key, src] of byHandle) {
+      if (nextRuns[key] && nextRuns[key] !== prevRuns[key]) {
+        store.recordHealth(src.id, true, null, counts.get(src.id) ?? 0);
+      }
+    }
+    if (!attributed.length) return { added: 0, items: [] };
+    const resolved = await resolveItems(attributed);
+    const added = addCandidates(resolved);
+    return { added, items: resolved };
+  } catch (err) {
+    for (const src of sources) store.recordHealth(src.id, false, String(err.message), 0);
+    return { added: 0, items: [], error: err.message };
+  }
+}
+
 async function xTick() {
   if (!agent) return;
+  let added = 0;
   const ctx = xContext(AbortSignal.timeout(90_000));
-  if (!ctx) return;
   const connector = registry.get('x-search');
-  if (!connector) return;
-  try {
-    const found = await connector.fetch(ctx);
-    if (found?.length && (await ingestX(found))) kick();
-  } catch (err) { store.recordHealth('x', false, String(err.message), 0); }
+  if (ctx && connector) {
+    try {
+      const found = await connector.fetch(ctx);
+      if (found?.length) added += await ingestX(found);
+    } catch (err) { store.recordHealth('x', false, String(err.message), 0); }
+  }
+  const watched = await xAccountsTick();
+  added += watched.added;
+  if (added) kick();
 }
 export { xTick };
 
 // The x-search connector's status for the settings panel and /status, with the kill switch applied.
 function xStatusView() {
   const ctx = xContext(AbortSignal.timeout(5_000));
-  if (!ctx) return {};
+  const watchedCount = xAccountSources().length;
+  if (!ctx) return { watchedCount };
   const connector = registry.get('x-search');
-  try { return connector?.status?.(ctx) ?? {}; } catch { return {}; }
+  try { return { ...(connector?.status?.(ctx) ?? {}), watchedCount }; } catch { return { watchedCount }; }
 }
 
 // Handle learning belongs to the x-search instance, even when a card is judged or scored elsewhere.
@@ -659,6 +809,7 @@ const bootDeps = () => {
       return connector.runSlot(ctx, n, options);
     },
     ingestX: (found, step) => { const before = step.added; return ingestX(found, step).then(() => step.added - before); },
+    runXAccounts: () => xAccountsTick({ force: true }),
     round,
     dedupe,
     notify: (complete) => maybeNotify(settings.notify, { complete, why: 'bootstrap' }),
@@ -830,3 +981,4 @@ export const _finishCycle = finishCycle;
 export const _settings = () => settings;
 export const _addCandidates = addCandidates;
 export const _fetchFeeds = fetchFeeds;
+export const _xAccountsTick = xAccountsTick;

@@ -111,8 +111,8 @@ export async function freshRoute(req, res, url) {
   if (a === 'ingest-token' && method === 'GET') return sendJson(res, 200, { token: ingestToken() });
   if (a === 'sources' && method === 'POST') {
     const body = await readJson(req, 4096);
-    if (typeof body.url !== 'string' || body.url.trim().length < 3) throw new HttpError(400, 'A feed address is required.', 'bad_source');
-    try { return sendJson(res, 200, await addSource({ url: body.url, cat: body.cat, name: typeof body.name === 'string' ? body.name : '' })); }
+    if (typeof body.url !== 'string' || body.url.trim().length < 2) throw new HttpError(400, 'A source address or handle is required.', 'bad_source');
+    try { return sendJson(res, 200, await addSource({ url: body.url, cat: body.cat, name: typeof body.name === 'string' ? body.name : '', kind: typeof body.kind === 'string' ? body.kind : '' })); }
     catch (err) { throw new HttpError(400, `Could not add the source: ${err.message}`, 'bad_source'); }
   }
   if (a === 'sources' && method === 'PATCH' && b) {

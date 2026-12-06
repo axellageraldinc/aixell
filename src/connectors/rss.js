@@ -33,7 +33,7 @@ function imageOf(xml, base) {
     const type = attr(m[0], 'type') ?? '';
     const medium = attr(m[0], 'medium') ?? '';
     const url = attr(m[0], 'url');
-    if (url && (type.startsWith('image') || medium === 'image' || /\.(jpe?g|png|webp)(\?|$)/i.test(url) || m[0].startsWith('<media:thumbnail'))) candidates.push(url);
+    if (url && (type.startsWith('image') || medium === 'image' || /\.(jpe?g|png|webp)(\?|$)/i.test(url) || /^<media:thumbnail/i.test(m[0]))) candidates.push(url);
   }
   const html = decode(unwrap(rawInner(xml, 'content:encoded') ?? rawInner(xml, 'content') ?? rawInner(xml, 'description') ?? rawInner(xml, 'summary') ?? ''));
   const img = html.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1];
@@ -59,7 +59,7 @@ export function parseFeed(xml, src) {
       if (outside) url = outside;
     }
     if (!title || !url || url.startsWith('#')) return null;
-    const body = inner(chunk, 'summary') || inner(chunk, 'description') || inner(chunk, 'content') || '';
+    const body = inner(chunk, 'summary') || inner(chunk, 'description') || inner(chunk, 'content') || inner(chunk, 'media:description') || '';
     return { source: src.id, cat: src.cat, title, url, snippet: body.slice(0, 400), bodyLen: body.length, ts: dateOf(chunk), image: imageOf(chunk, url) };
   }).filter(Boolean);
 }
@@ -81,6 +81,8 @@ export async function fetchFeed(ctx, { limit = ctx.config.limit ?? 15, url = ctx
       return candidate;
     });
 }
+
+export const feedTitle = (xml) => inner(String(xml ?? '').split(/<(?:item|entry)[\s>]/i)[0], 'title') || '';
 
 // Finds the feed behind a web page: the page's own <link rel="alternate"> or the usual paths.
 export async function discoverFeed(raw) {

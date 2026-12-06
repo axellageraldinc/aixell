@@ -25,7 +25,7 @@ export default {
 
 test('registry: the built-in types load', async () => {
   const registry = await createRegistry({ dir: tempDir(), log: silent });
-  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'hn', 'rss', 'steam', 'x-search', 'youtube']);
+  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'github-user', 'hn', 'rss', 'steam', 'x-account', 'x-search', 'youtube']);
   assert.equal(registry.get('rss')?.type, 'rss');
   assert.equal(registry.get('nope'), null);
   assert.deepEqual(registry.warnings, []);
@@ -33,7 +33,7 @@ test('registry: the built-in types load', async () => {
 
 test('registry: a missing connector directory is fine', async () => {
   const registry = await createRegistry({ dir: path.join(tempDir(), 'missing'), log: silent });
-  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'hn', 'rss', 'steam', 'x-search', 'youtube']);
+  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'github-user', 'hn', 'rss', 'steam', 'x-account', 'x-search', 'youtube']);
   assert.deepEqual(registry.warnings, []);
 });
 
@@ -52,7 +52,7 @@ test('registry: an invalid drop-in is skipped with a warning, not a crash', asyn
   fs.writeFileSync(path.join(dir, 'not-a-connector.js'), 'export const nope = 1;\n');
   fs.writeFileSync(path.join(dir, 'good.js'), connectorSource('good'));
   const registry = await createRegistry({ dir, log: silent });
-  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'good', 'hn', 'rss', 'steam', 'x-search', 'youtube']);
+  assert.deepEqual(registry.types(), ['bluesky', 'ghsa', 'github-hype', 'github-releases', 'github-user', 'good', 'hn', 'rss', 'steam', 'x-account', 'x-search', 'youtube']);
   assert.equal(registry.warnings.length, 3);
   assert.ok(registry.warnings.some((w) => w.includes('broken.js') && w.includes('fetch')));
   assert.ok(registry.warnings.some((w) => w.includes('throws.js') && w.includes('could not be loaded')));
