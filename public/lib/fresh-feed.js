@@ -20,7 +20,7 @@ const STALE_MS = 2 * 60_000;
 const CHIPS = [['', t('feed.chip.all')], ['pcgaming', 'PC Gaming'], ['pcbuild', 'PC Building'], ['ai', 'AI'], ['saved', t('feed.chip.saved')]];
 const ORDER_KEY = 'hermes.fresh.catorder'; // the chip order, cached so the bar paints right on the first frame (the server copy wins)
 const DEFAULT_ORDER = CHIPS.slice(1).map(([key]) => key);
-const MODES = [['foryou', t('feed.mode.foryou')], ['latest', t('feed.mode.latest')]];
+const MODES = [['foryou', t('feed.mode.foryou')], ['discover', t('feed.mode.discover')], ['latest', t('feed.mode.latest')]];
 
 export function agoShort(ts) {
   // Cards and the last run carry milliseconds; fmtAgo takes epoch seconds.
@@ -33,7 +33,10 @@ export function starsShort(n) {
 const letter = (name) => (String(name).trim()[0] ?? '?').toUpperCase();
 
 function readMode() {
-  try { return localStorage.getItem(MODE_KEY) === 'latest' ? 'latest' : 'foryou'; } catch { return 'foryou'; }
+  try {
+    const m = localStorage.getItem(MODE_KEY);
+    return m === 'latest' || m === 'discover' ? m : 'foryou';
+  } catch { return 'foryou'; }
 }
 function readCache() {
   try { localStorage.removeItem('hermes.fresh.v1'); } catch { /* nothing to clean */ }
@@ -117,8 +120,10 @@ export function createFresh({ scroller, ask }) {
     const corroborated = item.outlets > 1 ? h('p', { className: 'fr-outlets' }, t('feed.card.outlets', { n: item.outlets }) + (item.also.length ? `: ${item.also.join(', ')}` : '')) : null;
 
     const sale = item.kind === 'steam-sale';
+    const discover = Boolean(item.discover || item.kind === 'discover');
     const tags = [
       sale ? h('span', { className: 'fr-tag', 'data-tag': 'sale' }, t('feed.card.steamSale')) : null,
+      discover && st.mode !== 'discover' ? h('span', { className: 'fr-tag', 'data-tag': 'discover' }, t('feed.card.discover')) : null,
       item.lang && item.lang === st.contentLang ? h('span', { className: 'fr-buzz', 'data-tag': 'lang' }, t('feed.card.fromX', { language: st.contentLanguage })) : null,
       ...(item.buzz ?? []).map((text) => h('span', { className: 'fr-buzz', 'data-tag': 'buzz' }, text)),
     ].filter(Boolean);

@@ -26,7 +26,7 @@ import { setPrimaryAgent, providersFor } from '../providers/compat.js';
 import { NOTIFY_DEFAULTS, init as initNotify, maybeNotify, normalizeNotify, notifyView, tick as notifyTick } from './notify.js';
 import { noteHandle, langRejected } from '../connectors/x-search.js';
 import { bootstrapProgress, startBootstrap } from './bootstrap.js';
-import { forYouPage } from './timeline.js';
+import { discoverPage, forYouPage } from './timeline.js';
 import { content } from './content.js';
 import { timezone } from '../time.js';
 import { resolveItems } from './links.js';
@@ -48,7 +48,7 @@ const PER_RUN = 24;
 const PER_SOURCE = 4; // per round
 const PRIORITY = new Set(['x', 'w-x']); // paid and freshest: never wait behind the free feeds, and not held to PER_SOURCE
 const DAILY_CAP = 200;
-const KEEP_DAYS = 14;
+const KEEP_DAYS = 45;
 const RELEASE_GAP_MS = 3 * 86_400_000;
 const offline = () => process.env.HERMES_WEB_FRESH_OFFLINE === '1';
 
@@ -339,7 +339,7 @@ function joinOutlets(row, outlets, item) {
 // `stats` (a bootstrap step) is filled in as it goes: how many stories were seen, were already known, or were set aside by score.
 function addCandidates(items, { now = Date.now(), stats = null } = {}) {
   const tally = (k) => { if (stats) stats[k] += 1; };
-  const fresh = items.filter((i) => i.url && i.title && i.ts > now - MAX_AGE_H * 3_600_000 && i.ts < now + 3_600_000);
+  const fresh = items.filter((i) => i.url && i.title && (i.kind === 'discover' || i.ts > now - MAX_AGE_H * 3_600_000) && i.ts < now + 3_600_000);
   const known = store.recentSigs(now - 48 * 3_600_000).map((r) => ({ ...r, s: r.sig ?? sig(r.title) }));
   let added = 0;
   const releasesSeen = new Set();
@@ -839,15 +839,16 @@ export { bootstrapProgress };
 const BUZZ = { x: 'also trending on X', bluesky: 'also trending on Bluesky', hn: 'also trending on HN', localllama: 'also trending on Reddit' };
 // The API payload keeps the field name the client has always read (`title`); only the column and
 // the internal card object are called `title_local` in this phase, because public/ is untouched.
-function present(row) {
+function present(row, { mode = '' } = {}) {
   const meta = JSON.parse(row.meta ?? '{}');
   const also = row.also ? JSON.parse(row.also) : [];
+  const discover = row.kind === 'discover' || (mode === 'foryou' && Date.now() - row.published > 48 * 3_600_000);
   return {
     id: row.id, url: row.url, title: row.title_local || row.title, original: row.title, summary: row.summary ?? '', why: row.why ?? '',
     topics: row.topics ? JSON.parse(row.topics) : [], source: row.source, sourceName: nameOf(row.source, meta), cat: row.cat, catLabel: CATEGORIES[row.cat] ?? '',
     ts: row.published, outlets: row.outlets, also: also.map((s) => nameOf(s, null)).slice(0, 5), image: row.image ? `/api/fresh/img/${row.id}` : '',
     lang: meta.lang ?? '', saved: Boolean(row.saved), read: Boolean(row.read_at), vote: row.vote ?? 0, points: meta.points ?? 0, translated: Boolean(row.llm),
-    seen: Boolean(row.seen_at), alert: row.flag === 'stack', kind: row.kind ?? '', buzz: [...new Set(also.filter((s) => s === 'x' || s === 'bluesky' || ((s === 'hn' || s === 'localllama') && s !== row.source)).map((s) => BUZZ[s]))],
+    seen: Boolean(row.seen_at), alert: row.flag === 'stack', kind: row.kind ?? '', discover, buzz: [...new Set(also.filter((s) => s === 'x' || s === 'bluesky' || ((s === 'hn' || s === 'localllama') && s !== row.source)).map((s) => BUZZ[s]))],
     gh: meta.gh ? { repo: meta.gh.repo, stars: meta.gh.stars, d24: meta.gh.d24 ?? 0, d7: meta.gh.d7 ?? 0, today: meta.gh.today ?? 0, lang: meta.gh.lang ?? '', license: meta.gh.license ?? '', coba: meta.gh.coba ?? '' } : null,
   };
 }
@@ -860,13 +861,17 @@ export function listFresh({ cat = '', saved = false, cursor = '', limit = 12, mo
   const c = CATEGORIES[cat] ? cat : '';
   const newest = store.newestReady().t ?? 0;
   if (!cursor && !saved) { store.kvSet('last-open', Date.now()); store.kvSet('view-at', Date.now()); }
+  if (!saved && mode === 'discover') {
+    const out = discoverPage({ cat: c, cursor, limit, vecsOf: (ids) => vectors.vectorsFor(agent, ids) });
+    return { items: out.rows.map((r) => present(r, { mode: 'discover' })), next: out.next, newest, mode: 'discover', snapshot: out.snapshot, total: out.total, catOrder: catOrder(), ...localeInfo() };
+  }
   if (!saved && mode !== 'latest') {
     const out = forYouPage({ cat: c, cursor, limit, vecsOf: (ids) => vectors.vectorsFor(agent, ids) });
-    return { items: out.rows.map(present), next: out.next, newest, mode: 'foryou', snapshot: out.snapshot, total: out.total, catOrder: catOrder(), ...localeInfo() };
+    return { items: out.rows.map((r) => present(r, { mode: 'foryou' })), next: out.next, newest, mode: 'foryou', snapshot: out.snapshot, total: out.total, catOrder: catOrder(), ...localeInfo() };
   }
   const { rows, more } = store.page({ cat: c, saved, cursor, limit });
   const last = rows.at(-1);
-  return { items: rows.map(present), next: more && last ? `${saved ? last.saved_at : last.published}:${last.id}` : '', newest, mode: saved ? 'saved' : 'latest', catOrder: catOrder(), ...localeInfo() };
+  return { items: rows.map((r) => present(r)), next: more && last ? `${saved ? last.saved_at : last.published}:${last.id}` : '', newest, mode: saved ? 'saved' : 'latest', catOrder: catOrder(), ...localeInfo() };
 }
 // Hybrid search: stories that contain what was typed (also a part of a word: "karp" finds "Karpathy") come first, then stories close in
 // meaning. Meaning alone cannot find a name or a half-typed word, words alone cannot find a topic.

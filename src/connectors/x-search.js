@@ -82,6 +82,7 @@ export function configOf(config = {}) {
       handles: slot?.handles ?? null,
       excludeLearned: slot?.excludeLearned === true,
       minLikes: Number.isFinite(slot?.minLikes) && slot.minLikes > 0 ? Math.floor(slot.minLikes) : 0,
+      kind: typeof slot?.kind === 'string' && slot.kind ? slot.kind : '',
     };
   });
   const learned = { ...LEARNED, ...(config.learned && typeof config.learned === 'object' ? config.learned : {}), lang: { ...LEARNED.lang, ...(config.learned?.lang && typeof config.learned.lang === 'object' ? config.learned.lang : {}) } };
@@ -160,7 +161,14 @@ export function handleLists(slot, now, cfg, ctx) {
   }
   const named = typeof slot.handles === 'string' ? cfg.handles[slot.handles] : Array.isArray(slot.handles) ? slot.handles : null;
   const base = Array.isArray(named) ? named : null;
-  const allowed = base ? unique([...h.allowed, ...base]).filter((handle) => /^\w{1,15}$/.test(handle) && !h.excluded.includes(handle)).slice(0, MAX_HANDLES) : null;
+  let allowed = null;
+  if (base) {
+    const cleanBase = unique(base).filter((handle) => /^\w{1,15}$/.test(handle) && !h.excluded.includes(handle));
+    const dayIndex = Math.floor(Date.parse(`${dayOf(now, zone(ctx))}T00:00:00Z`) / DAY_MS);
+    const shift = cleanBase.length > MAX_HANDLES ? (dayIndex * 7) % cleanBase.length : 0;
+    const rotated = shift ? [...cleanBase.slice(shift), ...cleanBase.slice(0, shift)] : cleanBase;
+    allowed = unique([...rotated, ...h.allowed]).filter((handle) => /^\w{1,15}$/.test(handle) && !h.excluded.includes(handle)).slice(0, MAX_HANDLES);
+  }
   return { allowed, excluded: !allowed && slot.excludeLearned && h.excluded.length ? h.excluded.slice(-MAX_HANDLES) : null };
 }
 
@@ -276,7 +284,7 @@ export function parseAnswerStats(data, slot = {}) {
     snippet = snippet.replace(/^@\w+:?\s*/, '');
     if (stripMd(full).length < 15 || title.length < 8) continue;
     if (post) posts.add(statusId(post));
-    const item = { source: 'x', name: handle ? `X · @${handle}` : 'X', cat: (slot.cats ?? [CAT_IDS[0]])[0], title: clip(title, 160), url: link, snippet: snippet.slice(0, 400), ts: Date.now(), meta: { via: 'x', handle, slot: slot.n, post, ...(likes != null ? { likes } : {}), ...(slot.lang ? { lang: slot.lang } : {}) } };
+    const item = { source: 'x', name: handle ? `X · @${handle}` : 'X', cat: (slot.cats ?? [CAT_IDS[0]])[0], title: clip(title, 160), url: link, snippet: snippet.slice(0, 400), ts: Date.now(), ...(slot.kind ? { kind: slot.kind } : {}), meta: { via: 'x', handle, slot: slot.n, post, ...(likes != null ? { likes } : {}), ...(slot.lang ? { lang: slot.lang } : {}) } };
     parsed += 1;
     fromAnswer += 1;
     if (slot.minLikes && !(likes >= slot.minLikes)) continue;
@@ -288,7 +296,7 @@ export function parseAnswerStats(data, slot = {}) {
     const title = String(citation.title ?? '').trim();
     if (!title || title === citation.url || /^https?:\/\/\S+$/.test(title)) continue;
     if (posts.has(statusId(citation.url))) continue;
-    const item = { source: 'x', name: 'X', cat: (slot.cats ?? [CAT_IDS[0]])[0], title: title.slice(0, 160), url: citation.url, snippet: title.slice(0, 200), ts: Date.now(), meta: { via: 'x', handle: '', slot: slot.n, post: '', ...(slot.lang ? { lang: slot.lang } : {}) } };
+    const item = { source: 'x', name: 'X', cat: (slot.cats ?? [CAT_IDS[0]])[0], title: title.slice(0, 160), url: citation.url, snippet: title.slice(0, 200), ts: Date.now(), ...(slot.kind ? { kind: slot.kind } : {}), meta: { via: 'x', handle: '', slot: slot.n, post: '', ...(slot.lang ? { lang: slot.lang } : {}) } };
     parsed += 1;
     if (reject(item)) continue;
     push(item);
@@ -521,7 +529,7 @@ export default {
   configSchema: {
     type: 'object',
     properties: {
-      slots: { type: 'array', items: { type: 'object', properties: { at: { type: 'string' }, topic: { type: 'string' }, lang: { type: 'string' }, days: { type: 'number' }, cats: { type: 'array' }, handles: {}, minLikes: { type: 'number' } } } },
+      slots: { type: 'array', items: { type: 'object', properties: { at: { type: 'string' }, topic: { type: 'string' }, lang: { type: 'string' }, days: { type: 'number' }, cats: { type: 'array' }, handles: {}, minLikes: { type: 'number' }, kind: { type: 'string' } } } },
       dailyCap: { type: 'number' },
       handles: { type: 'object' },
       learned: { type: 'object' },

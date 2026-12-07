@@ -14,6 +14,10 @@ import * as store from './store.js';
 // The ranked order is frozen into a snapshot (kept 6 hours) the moment the first page is asked for; later pages are slices of
 // it, so cards arriving or re-ranking while the reader scrolls never duplicate or skip anything.
 const WINDOW_MS = 6 * 86_400_000;
+const DISCOVER_WINDOW_MS = 45 * 86_400_000;
+const DISCOVER_HALF_LIFE_H = 30 * 24; // gentle 30-day decay so useful tools stay surfaced
+const DISCOVER_RESURFACE_AGE_MS = 48 * 3_600_000;
+const DISCOVER_MIN_REL = 0.55;
 const POOL_MAX = 600;
 const PAGE = 12;
 const QUOTA = 5;
@@ -21,6 +25,24 @@ const EXPLORE = 0.1;
 export const LANG_BOOST = 0.08; // a card from a language-restricted source that passed the filters
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export function scoreDiscoverRow(row, { now = Date.now(), vec = null, prefs = null } = {}) {
+  const pref = preferenceAdjustment(row, vec, prefs);
+  const relevance = clamp((row.rel ?? 0.5) + pref, 0, 1.8);
+  const ageH = Math.max(0, (now - row.published) / 3_600_000);
+  // Gentle decay with a 0.5 floor: utility and taste dominate over age.
+  const recency = 0.5 + 0.5 * (0.5 ** (ageH / DISCOVER_HALF_LIFE_H));
+  const corroboration = 1 + 0.2 * Math.min(3, (row.outlets ?? 1) - 1);
+  let bonus = row.kind === 'discover' ? 0.2 : 0;
+  if (row.meta) {
+    const meta = JSON.parse(row.meta);
+    if (meta.points) bonus += 0.06 * Math.min(1, Math.log10(1 + meta.points) / 3);
+    if (meta.gh?.stars) bonus += 0.08 * Math.min(1, Math.log10(1 + meta.gh.stars) / 4);
+    if (meta.likes) bonus += 0.05 * Math.min(1, Math.log10(1 + meta.likes) / 3);
+    if (meta.lang && meta.lang === content().languageCode) bonus += LANG_BOOST;
+  }
+  return relevance * recency * corroboration + bonus + 0.01 * recency;
+}
 
 export function scoreRow(row, { now = Date.now(), vec = null, prefs = null } = {}) {
   const pref = preferenceAdjustment(row, vec, prefs);
@@ -109,22 +131,61 @@ export function diversify(items, vecs, { threshold = 0.6, factor = 0.6, head = 3
   return [...out, ...rest];
 }
 
-export function rankIds({ cat = '', now = Date.now(), seed = 'x', vecsOf = null, prefs = loadPrefs() } = {}) {
-  const pool = store.rankPool(now - WINDOW_MS, CATEGORIES[cat] ? cat : '');
+// Weaves 1-2 unseen discovery cards per 12-card page (at slots 4 and 10) into the unseen For You list.
+export function blendDiscover(unseen, discover, { slots = [3, 9], page = PAGE } = {}) {
+  if (!discover.length) return unseen;
+  if (!unseen.length) return discover;
+  const out = [];
+  let u = 0;
+  let d = 0;
+  while (u < unseen.length) {
+    const pos = out.length % page;
+    if (d < discover.length && slots.includes(pos)) out.push(discover[d++]);
+    else out.push(unseen[u++]);
+  }
+  return out;
+}
+
+export function rankDiscoverIds({ cat = '', now = Date.now(), seed = 'x', vecsOf = null, prefs = loadPrefs() } = {}) {
+  const validCat = CATEGORIES[cat] ? cat : '';
+  const pool = store.discoverPool(now - DISCOVER_WINDOW_MS, validCat, DISCOVER_MIN_REL);
   const needPoolVecs = Boolean(vecsOf && (prefs?.posVec || prefs?.negVec));
   const poolVecs = needPoolVecs ? vecsOf(pool.map((r) => r.id)) : null;
-  const scored = pool.map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.4, seen: Boolean(row.seen_at || row.read_at), score: scoreRow(row, { now, vec: poolVecs?.get(row.id) ?? null, prefs }) }))
+  const scored = pool.map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.5, kind: row.kind ?? '', seen: Boolean(row.seen_at || row.read_at), score: scoreDiscoverRow(row, { now, vec: poolVecs?.get(row.id) ?? null, prefs }) }))
     .sort((a, b) => b.score - a.score).slice(0, POOL_MAX);
-  const opts = { cat: CATEGORIES[cat] ? cat : '', seed };
+  const opts = { cat: validCat, seed };
   const spread = (list) => (vecsOf ? diversify(list, poolVecs ?? vecsOf(list.slice(0, 300).map((s) => s.id))) : list);
   return [...mix(spread(scored.filter((s) => !s.seen)), opts), ...mix(spread(scored.filter((s) => s.seen)), opts)].map((s) => s.id);
 }
 
+export function rankIds({ cat = '', now = Date.now(), seed = 'x', vecsOf = null, prefs = loadPrefs() } = {}) {
+  const validCat = CATEGORIES[cat] ? cat : '';
+  const pool = store.rankPool(now - WINDOW_MS, validCat);
+  const needPoolVecs = Boolean(vecsOf && (prefs?.posVec || prefs?.negVec));
+  const poolVecs = needPoolVecs ? vecsOf(pool.map((r) => r.id)) : null;
+  const scored = pool.filter((row) => row.kind !== 'discover')
+    .map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.4, seen: Boolean(row.seen_at || row.read_at), score: scoreRow(row, { now, vec: poolVecs?.get(row.id) ?? null, prefs }) }))
+    .sort((a, b) => b.score - a.score).slice(0, POOL_MAX);
+  const opts = { cat: validCat, seed };
+  const spread = (list) => (vecsOf ? diversify(list, poolVecs ?? vecsOf(list.slice(0, 300).map((s) => s.id))) : list);
+  const unseen = mix(spread(scored.filter((s) => !s.seen)), opts);
+  const seen = mix(spread(scored.filter((s) => s.seen)), opts);
+  const taken = new Set([...unseen, ...seen].map((s) => s.id));
+  const discoverCandidates = store.discoverPool(now - DISCOVER_WINDOW_MS, validCat, DISCOVER_MIN_REL)
+    .filter((row) => !row.seen_at && !row.read_at && !taken.has(row.id) && (row.kind === 'discover' || now - row.published > DISCOVER_RESURFACE_AGE_MS));
+  const discoverVecs = needPoolVecs && discoverCandidates.length ? vecsOf(discoverCandidates.map((r) => r.id)) : null;
+  const discover = discoverCandidates
+    .map((row) => ({ id: row.id, cat: row.cat, source: row.source, thread: row.thread || '', rel: row.rel ?? 0.5, seen: false, score: scoreDiscoverRow(row, { now, vec: discoverVecs?.get(row.id) ?? null, prefs }) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.max(2, Math.ceil(unseen.length / (PAGE / 2))));
+  return [...blendDiscover(unseen, discover), ...seen].map((s) => s.id);
+}
+
 // -> { ids, snapshot }. Frozen until it expires.
-export function newSnapshot(cat = '', vecsOf = null) {
+export function newSnapshot(cat = '', vecsOf = null, { mode = 'foryou' } = {}) {
   const id = crypto.randomBytes(5).toString('hex');
-  const ids = rankIds({ cat, seed: id, vecsOf });
-  store.saveSnapshot(id, cat, ids);
+  const ids = mode === 'discover' ? rankDiscoverIds({ cat, seed: id, vecsOf }) : rankIds({ cat, seed: id, vecsOf });
+  store.saveSnapshot(id, mode === 'discover' ? `discover:${cat}` : cat, ids);
   return { id, ids };
 }
 export const snapshotCursor = (id, offset) => `s${id}.${offset}`;
@@ -133,18 +194,26 @@ export function parseCursor(cursor) {
   return m ? { id: m[1], offset: Number(m[2]) } : null;
 }
 
-// One page of a snapshot. An expired snapshot (or a cursor from before) is rebuilt and continues at the same offset.
-export function forYouPage({ cat = '', cursor = '', limit = PAGE, vecsOf = null } = {}) {
+function snapshotPage({ cat = '', cursor = '', limit = PAGE, vecsOf = null, mode = 'foryou' } = {}) {
   let snap = null;
   let offset = 0;
   const c = parseCursor(cursor);
   if (c) {
     const ids = store.loadSnapshot(c.id);
     if (ids) { snap = { id: c.id, ids }; offset = c.offset; }
-    else { snap = newSnapshot(cat, vecsOf); offset = c.offset; }
-  } else snap = newSnapshot(cat, vecsOf);
+    else { snap = newSnapshot(cat, vecsOf, { mode }); offset = c.offset; }
+  } else snap = newSnapshot(cat, vecsOf, { mode });
   const slice = snap.ids.slice(offset, offset + limit);
   const rows = store.rowsByIds(slice);
   const end = offset + limit;
   return { rows, next: end < snap.ids.length ? snapshotCursor(snap.id, end) : '', snapshot: snap.id, total: snap.ids.length };
+}
+
+// One page of a snapshot. An expired snapshot (or a cursor from before) is rebuilt and continues at the same offset.
+export function forYouPage({ cat = '', cursor = '', limit = PAGE, vecsOf = null } = {}) {
+  return snapshotPage({ cat, cursor, limit, vecsOf, mode: 'foryou' });
+}
+
+export function discoverPage({ cat = '', cursor = '', limit = PAGE, vecsOf = null } = {}) {
+  return snapshotPage({ cat, cursor, limit, vecsOf, mode: 'discover' });
 }

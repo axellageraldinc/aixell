@@ -151,6 +151,8 @@ export const sourceOf = (id) => db.prepare('SELECT source, meta FROM items WHERE
 
 // What ranking looks at: every ready, visible story from the last few days.
 export const rankPool = (since, cat = '') => db.prepare(`SELECT id, cat, source, published, ready_at, score, rel, outlets, topics, seen_at, read_at, saved, meta, flag, kind, thread, vote FROM items WHERE status = 'ready' AND hidden = 0 AND published > ? ${cat ? 'AND cat = ?' : ''}`).all(...(cat ? [since, cat] : [since]));
+// Age-independent discovery pool: explicit discover cards plus high-relevance items from a longer window (excluding downvoted ones).
+export const discoverPool = (since, cat = '', minRel = 0.55) => db.prepare(`SELECT id, cat, source, published, ready_at, score, rel, outlets, topics, seen_at, read_at, saved, meta, flag, kind, thread, vote FROM items WHERE status = 'ready' AND hidden = 0 AND coalesce(vote, 0) != -1 AND published > ? AND (kind = 'discover' OR coalesce(rel, 0) >= ?) ${cat ? 'AND cat = ?' : ''}`).all(...(cat ? [since, minRel, cat] : [since, minRel]));
 export function rowsByIds(ids) {
   if (!ids.length) return [];
   const rows = db.prepare(`SELECT id, url, title, title_local, summary, why, topics, source, cat, published, outlets, also, image, meta, llm, saved, saved_at, read_at, seen_at, flag, kind, vote, hidden, status FROM items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);

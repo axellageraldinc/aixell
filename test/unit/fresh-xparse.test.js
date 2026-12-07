@@ -99,3 +99,25 @@ test('a viral slot keeps only lines whose like count reaches minLikes, and ignor
   assert.ok(buildQuery(viral).includes('at least 1000 likes'));
   assert.ok(!buildQuery({ n: 1, cats: ['ai'] }).includes('[likes:'), 'ordinary slots are unchanged');
 });
+
+test('a discover slot tags parsed items and citations with kind: discover', () => {
+  const discoverSlot = { n: 9, cats: ['ai'], kind: 'discover' };
+  const answer = '- @builder: Useful local workflow tool worth knowing. https://x.com/builder/status/55';
+  const items = parseAnswer({ answer, citations: [{ url: 'https://x.com/other/status/56', title: 'Another useful tool' }] }, discoverSlot);
+  assert.equal(items.length, 2);
+  assert.ok(items.every((item) => item.kind === 'discover'));
+});
+
+test('handleLists keeps configured handles ahead of learned ones and rotates lists over 20', async () => {
+  const { configOf, handleLists } = await import('../../src/connectors/x-search.js');
+  const handles = Array.from({ length: 28 }, (_, i) => `lab${i + 1}`);
+  const cfg = configOf({ handles: { ai: handles }, slots: [{ at: '19:00', cats: ['ai'], handles: 'ai' }] });
+  const ctx = { timezone: 'UTC', state: { get: () => ({ stats: {}, allowed: ['learned1', 'learned2'], excluded: [], langs: {} }) } };
+  const day1 = handleLists(cfg.slots[0], Date.parse('2026-12-01T12:00:00Z'), cfg, ctx).allowed;
+  const day2 = handleLists(cfg.slots[0], Date.parse('2026-12-02T12:00:00Z'), cfg, ctx).allowed;
+  assert.equal(day1.length, 20);
+  assert.equal(day2.length, 20);
+  assert.ok(day1.every((h) => handles.includes(h)), 'configured handles fill the 20 slots before learned ones');
+  assert.notDeepEqual(day1, day2, 'lists over 20 rotate across days so tail handles are not permanently skipped');
+  assert.ok(new Set([...day1, ...day2]).size > 20, 'rotation reaches handles beyond index 20');
+});

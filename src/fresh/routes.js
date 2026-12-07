@@ -64,7 +64,8 @@ export async function freshRoute(req, res, url) {
 
   if (!a && method === 'GET') {
     const cat = url.searchParams.get('cat') ?? '';
-    const mode = url.searchParams.get('mode') === 'latest' ? 'latest' : 'foryou';
+    const rawMode = url.searchParams.get('mode');
+    const mode = rawMode === 'latest' || rawMode === 'discover' ? rawMode : 'foryou';
     return sendTagged(req, res, listFresh({ cat, mode, saved: url.searchParams.get('saved') === '1', cursor: (url.searchParams.get('cursor') ?? '').slice(0, 60), limit: Number(url.searchParams.get('limit')) || 12 }));
   }
   if (a === 'search' && method === 'GET') {

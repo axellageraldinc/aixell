@@ -136,3 +136,33 @@ test('snapshots are stored and read back', () => {
   assert.deepEqual(store.loadSnapshot('abcdef0123'), ['x', 'y']);
   assert.equal(store.loadSnapshot('ffffffffff'), null);
 });
+
+test('discover: surfaces kind=discover and older high-relevance cards, skips downvoted ones, and blends into for you', () => {
+  const olderMs = NOW - 12 * 86_400_000;
+  const discoverId = idFor(2001);
+  store.insertCandidate({ id: discoverId, url: 'https://example.com/story/2001', title: 'Discover Tool', source: 'x', cat: 'ai', published: NOW - 3_600_000, first_seen: NOW, score: 3, outlets: 1, also: '[]', meta: '{}', sig: 's2001', status: 'new', kind: 'discover' });
+  store.markReady({ id: discoverId, title_local: 'Discover Tool', summary: 'Useful tool.', why: '', topics: JSON.stringify(['ai']), image: 0, llm: 1 });
+  store.setRel(discoverId, 0.7);
+
+  const missedId = idFor(2002);
+  store.insertCandidate({ id: missedId, url: 'https://example.com/story/2002', title: 'Older Gem', source: 'hn', cat: 'ai', published: olderMs, first_seen: olderMs, score: 3, outlets: 1, also: '[]', meta: '{}', sig: 's2002', status: 'new' });
+  store.markReady({ id: missedId, title_local: 'Older Gem', summary: 'Missed release.', why: '', topics: JSON.stringify(['ai']), image: 0, llm: 1 });
+  store.setRel(missedId, 0.85);
+
+  const downvotedId = idFor(2003);
+  store.insertCandidate({ id: downvotedId, url: 'https://example.com/story/2003', title: 'Downvoted Gem', source: 'x', cat: 'ai', published: olderMs, first_seen: olderMs, score: 3, outlets: 1, also: '[]', meta: '{}', sig: 's2003', status: 'new', kind: 'discover' });
+  store.markReady({ id: downvotedId, title_local: 'Downvoted Gem', summary: 'No.', why: '', topics: JSON.stringify(['ai']), image: 0, llm: 1 });
+  store.setRel(downvotedId, 0.9);
+  store.setVote(downvotedId, -1);
+
+  const disc = timeline.discoverPage({ cat: 'ai', limit: 20 });
+  const discIds = disc.rows.map((r) => r.id);
+  assert.ok(discIds.includes(discoverId), 'explicit discover card appears in Discover');
+  assert.ok(discIds.includes(missedId), 'older (>6d) high-relevance unseen card appears in Discover');
+  assert.ok(!discIds.includes(downvotedId), 'downvoted card is excluded from Discover');
+
+  const fy = timeline.forYouPage({ cat: 'ai', limit: 12 });
+  const fyIds = fy.rows.map((r) => r.id);
+  assert.equal(new Set(fyIds).size, fyIds.length, 'no duplicate cards when Discover is blended into For you');
+  assert.ok(fyIds.includes(discoverId) || fyIds.includes(missedId), 'at least one Discover card is blended into the first For you page');
+});

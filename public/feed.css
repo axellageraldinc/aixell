@@ -362,6 +362,7 @@ html[data-feed-view="home"] .ptr { z-index: 8; top: 52px; box-shadow: 0 2px 10px
 .fr-why b { color: var(--fgColor-default); font-weight: 700; }
 .fr-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 7px; }
 .fr-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border: 1px solid var(--hairline); border-radius: 999px; color: var(--fgColor-muted); font-size: 12px; font-weight: 700; }
+.fr-tag[data-tag="discover"] { border-color: var(--fgColor-accent); color: var(--fgColor-accent); }
 .fr-buzz { color: var(--fgColor-muted); font-size: 12.5px; }
 .fr-card.is-sale .fr-body { margin: 10px 12px 0; padding: 12px 14px; border: 1px solid var(--hairline); border-radius: 12px; background: var(--bgColor-muted); }
 .fr-card.is-sale .fr-title, .fr-card.is-sale.no-media .fr-title { font-size: 18px; }
