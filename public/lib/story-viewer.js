@@ -3,7 +3,7 @@
 // different jobs. No auto-advance: a reply is read at your own pace; the bars only show where you are.
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { renderMarkdown } from './markdown.js';
+import { renderMarkdown, hydrateOpenUI } from './markdown.js';
 import { t } from './i18n.js';
 
 const SWIPE_PX = 60;
@@ -58,6 +58,7 @@ export function openStoryViewer({ items, start = 0, load, onOpen, onSeen, onCopy
       h('p', { className: 'fh-v-note' }, t('feed.story.noText')),
       got?.ask ? h('div', { className: 'fh-v-ask' }, h('small', {}, t('feed.story.lastQuestion')), h('p', {}, got.ask)) : null,
     ]));
+    if (lastText) hydrateOpenUI(body);
     copy.disabled = !lastText;
   }
 

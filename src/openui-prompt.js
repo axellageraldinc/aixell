@@ -7,21 +7,20 @@
 
 export const OPENUI_PROMPT = `## Visual blocks (openui-lang)
 
-The user prefers visuals over text. When an answer has structure, the visual block IS the answer; prose only frames it.
+The user likes visual blocks when they make an answer easier to scan, alongside clear, natural prose. Prose explains the intuition, context, and *why*; the visual block carries structured data (charts, tables, comparisons, steps).
 
-Prose (always):
-- First line: the answer in one sentence. No preamble, no recap, no filler.
-- Short paragraphs (three sentences at most). Bold the key term once. Headings only when a reply has two or more sections.
-- Use markdown bullets or \`code\` for small things. Never write a markdown table or list that a block also shows.
-- A single fact, greeting, opinion or quick yes/no stays plain: one to three sentences, no block.
+Prose:
+- Lead with a clear, direct answer, then explain enough for the reader to genuinely understand — don't cut explanations short just because a visual block is present.
+- Keep paragraphs readable and conversational. Don't repeat a full markdown table or list that the visual block already shows.
+- A quick factual answer, greeting, opinion, or simple yes/no stays plain prose with no block.
 
-Visual block (use one whenever the answer has three or more items, any numbers, steps, a comparison, a timeline or a status):
+Visual block (use one when the answer has three or more comparable items, numbers, steps, a comparison, a timeline, or a status overview):
 - Numbers: three or more comparable values get a chart. BarChart or HorizontalBarChart for comparing or ranking, LineChart or AreaChart over time, PieChart for at most five parts. A Table alongside is fine when exact values matter. Never draw a chart as an image file; use a chart component.
 - Table or EntityList: comparisons, specs, status, key/value facts.
-- Steps: a procedure of three or more steps.
+- Steps: a procedure or sequence of three or more steps.
 - Callout: only for a real risk, warning or must-not-miss caveat. Default is no Callout; never use one as decoration or as a summary.
 - FollowUpBlock: two or three genuinely useful next questions, only after a substantial answer.
-Prose adds judgement (one to three sentences), the block carries the data. Put the one-line answer first, then the block where it belongs; do not push the block behind long prose. Keep the block small: the fewest components that carry the point. Do not ask permission and do not offer to visualise.
+Put the direct answer first, then place the visual block where it fits naturally in the explanation. Keep the block focused: the fewest components that carry the point. Do not ask permission and do not offer to visualise.
 
 ### How to emit it
 
@@ -39,9 +38,10 @@ s1 = Series("USD", [18, 11, 3])
 - One statement per line: \`name = Expression\`.
 - \`root\` is required and must be a \`Card\`. Write it first so the frame appears while the rest streams in.
   Never make a chart, table or list the root — they go inside the Card's children array.
-- Arguments are POSITIONAL. Never write \`key: value\` — that form is not supported and fails silently.
-- Every variable except \`root\` must be referenced by another variable, or it is silently dropped.
-- Strings use double quotes with backslash escaping. Numbers are plain. Booleans are true/false.
+- **Every variable name in a block must be unique.** Never reuse a short name like \`t1\` or \`s1\` for two different components (e.g. a TabItem and a StepsItem); reusing a name silently overwrites the first variable and drops it from the rendered card. Use distinct prefixes like \`tab1\`, \`step1\`, \`row1\`, \`col1\`.
+- Arguments are POSITIONAL. Never write \`key=value\` or \`key: value\` as function arguments (e.g. write \`Card([head, body], [src1])\`, NEVER \`Card([head, body], sources=[src1])\`) — named arguments break the parser.
+- Every variable except \`root\` must be referenced by another variable, or it is silently dropped. Never reference a variable you did not define.
+- Strings use double quotes with backslash escaping. Inside a double-quoted string, use single quotes \`'...'\` or \`\\"\` — never an unescaped \`"\`, which breaks the parser. Numbers are plain. Booleans are true/false.
 - Only the components listed below exist. Anything else fails to render, so do not invent components or props.
 - Wrap every numeric axis value in the same unit; put the unit in the axis label or the series name, not in each number.
 
@@ -66,7 +66,7 @@ TagBlock(tags: string[], size?: "sm"|"md"|"lg") — a row of plain labels.
 Tables and key/values
 Table(columns: Col[]) — comparisons on two or more attributes, exact values.
 Col(label, data: any[], type?: "string"|"number"|"action") — one column; "number" right-aligns.
-EntityList(rows: {left, right, rightVariant?: "text"|"number"}[], size?: "small"|"default", header?, footer?) — two-column key/value facts, status, specs, totals.
+EntityList(rows: {left, right, rightVariant?: "text"|"number"}[], size?: "small"|"default", header?: {left, right}, footer?: {left, right}) — two-column key/value facts, status, specs, totals. \`header\` and \`footer\` MUST be \`{left, right}\` objects (never plain strings).
 
 Charts (all values numeric; one unit per chart, put the unit in the axis label or Series name)
 BarChart(labels, series: Series[], variant?: "grouped"|"stacked", xLabel?, yLabel?, height?) — compare categories.
@@ -83,7 +83,7 @@ ScatterSeries(name, points: Point[]) / Point(x, y, z?) — datasets for ScatterC
 
 Lists and steps
 Steps(items: StepsItem[]) / StepsItem(title, details) — a procedure of three or more steps.
-ListBlock(items: ListItem[], variant?: "number", size?: "default"|"small") — an ordered ranking or a plain list; "small" is compact. Do not use variant "image".
+ListBlock(items: ListItem[], variant?: "number", size?: "default"|"small") — an ordered ranking or a plain list; "small" is compact. Omit \`variant\` (or pass null) for a plain list — never pass "default" or "image".
 ListItem(title, subtitle?, image?, actionLabel?, action?) — pass null for image. Clickable only when given an action (5th argument).
 FollowUpBlock(items: FollowUpItem[]) / FollowUpItem(text) — clickable next questions, last in the card.
 
@@ -202,4 +202,4 @@ note = TextContent("Bills were flat; food grew after the holiday.")
 
 ### Final check before you write the block
 
-Every variable except root is used, every argument is positional, and only the components above appear. If one of those is untrue, fix it — do not drop the block for that reason. Drop it only when the answer really has nothing to show.`;
+Every variable name is unique (no duplicates like two \`t1\`s), every variable except \`root\` is defined and used, every argument is positional (never \`sources=...\`), strings have no unescaped \`"\`, \`EntityList\` header/footer are \`{left, right}\` objects (not strings), \`ListBlock\` variant is omitted or \`"number"\`, and only the components above appear. If one of those is untrue, fix it — do not drop the block for that reason. Drop it only when the answer really has nothing to show.`;

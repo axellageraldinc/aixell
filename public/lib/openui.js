@@ -64,8 +64,14 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
   let code = initial;
   let api = null;
   let pending = streaming;
-  let checkTimer = 0;
   let settleTimer = 0;
+
+  // A renderer wrapper can mount an empty <div> with no visible text or graphics (e.g. when a broken program drops all
+  // children). Treat that the same as an empty host so the user gets the fallback instead of an invisible box.
+  const hasVisibleContent = (host) =>
+    Boolean(host) &&
+    host.childElementCount > 0 &&
+    ((host.textContent || '').trim().length > 0 || Boolean(host.querySelector('svg, canvas, img, table, button')));
 
   const fail = (message) => {
     if (disposed) return;
@@ -86,7 +92,7 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
     settleTimer = setTimeout(() => {
       const host = container.querySelector('.openui-host');
       if (disposed || pending || !host?.isConnected) return;
-      if (host.childElementCount === 0) fail(t('openui.error.empty'));
+      if (!hasVisibleContent(host)) fail(t('openui.error.empty'));
     }, 1200);
   };
 
@@ -123,18 +129,14 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
       if (disposed || !container.isConnected) return;
       api = loaded;
       render();
-      checkTimer = 1;
     })
     .catch((error) => fail(error.message));
 
   return {
     container,
     source: () => code,
-    // True when the renderer produced nothing at all: the caller uses this to remount with the finished program.
-    isEmpty: () => {
-      const host = container.querySelector('.openui-host');
-      return !host || host.childElementCount === 0;
-    },
+    // True when the renderer produced nothing visible: the caller uses this to remount with the finished program.
+    isEmpty: () => !hasVisibleContent(container.querySelector('.openui-host')),
     // New text for the same block while the reply streams in.
     update(next, { streaming = false } = {}) {
       const text = String(next ?? '').trim();
@@ -152,7 +154,6 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
     },
     destroy() {
       disposed = true;
-      clearTimeout(checkTimer);
       clearTimeout(settleTimer);
       try { root?.unmount(); } catch { /* already gone */ }
       root = null;

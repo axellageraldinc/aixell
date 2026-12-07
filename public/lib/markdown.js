@@ -90,7 +90,8 @@ function renderInline(text, parent) {
 // paint loop therefore re-renders a segment while it still holds an open `openui` fence (see hasOpenVisualFence).
 export function codeBlock(text, lang = '') {
   // `openui` is the model's generative-UI language: it is rendered, not shown as code.
-  if (!USER_MODE && lang.toLowerCase() === 'openui') return openUIBlock(text);
+  const lower = lang.toLowerCase();
+  if (!USER_MODE && (lower === 'openui' || lower === 'openui-lang')) return openUIBlock(text);
   const show = (ok) => {
     button.textContent = ok === null ? t('common.copy') : ok ? t('common.copied') : t('common.copyFailed');
   };
@@ -114,7 +115,8 @@ export function hasOpenVisualFence(text) {
     const fence = line.match(FENCE_OPEN);
     if (!fence) continue;
     if (!open) {
-      if (fence[3].toLowerCase() === 'openui') open = true;
+      const tag = fence[3].toLowerCase();
+      if (tag === 'openui' || tag === 'openui-lang') open = true;
     } else {
       open = false;
     }
@@ -150,8 +152,11 @@ function openUIBlock(source) {
 export function hydrateOpenUI(root = document, { streaming = false } = {}) {
   const blocks = [...root.querySelectorAll('.openui-block')].filter((el) => el.isConnected);
   const live = new Set(blocks);
+  // Tear down only views whose wrapper left the document, or was replaced inside `root`.
+  // When a single streaming message calls `hydrateOpenUI(content)`, earlier messages in the
+  // same chat are still connected outside `root` and must stay mounted.
   for (const view of [...mountedViews]) {
-    if (!live.has(view.container)) {
+    if (!view.container.isConnected || (root.contains(view.container) && !live.has(view.container))) {
       view.destroy();
       mountedViews.delete(view);
     }
