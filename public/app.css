@@ -1361,3 +1361,28 @@ body { overflow-x: clip; max-width: 100%; }
 .meta-model-list[hidden] { display: none; }
 .meta-model-list li { overflow-wrap: anywhere; }
 @media (max-width: 640px) { .meta { flex-wrap: nowrap; } .meta > span:first-child { flex: none; } .meta .meta-models { flex: 1 1 0; } }
+
+/* Extension side-panel mode: drop redundant web chrome and badge browser-linked chats cleanly. */
+.ext-badge {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--bgColor-accent-muted, oklch(54% .2 262 / .12));
+  color: var(--fgColor-accent, oklch(54% .2 262));
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-ext-panel="1"] #topbar-new,
+html[data-ext-panel="1"] #topbar-story,
+html[data-ext-panel="1"] #topbar-share,
+html[data-ext-panel="1"] #telegram-open,
+html[data-ext-panel="1"] #cost-chip,
+html[data-ext-panel="1"] .feed-rail,
+html[data-ext-panel="1"] .feed-switch,
+html[data-ext-panel="1"] .new-extras { display: none !important; }
+html[data-ext-panel="1"] .topbar { min-height: 40px; padding-block: 4px; }

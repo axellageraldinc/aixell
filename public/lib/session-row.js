@@ -21,6 +21,7 @@ export function sessionRow(s, current, { onOpen, onRename, onDelete }) {
     'button',
     { type: 'button', className: 'session-open', 'aria-current': current ? 'true' : null, title: sessionTitle(s) },
     h('span', { className: shown.typing ? 'session-title is-typing' : 'session-title' }, shown.text),
+    s.ext_binding ? h('span', { className: 'ext-badge', title: `Browser group: ${s.ext_binding.sessionName}` }, s.ext_binding.sessionName) : null,
   );
   const row = h('div', { className: 'session-row', 'data-testid': 'session-row', 'data-id': s.id }, open);
   // The whole row opens the chat; the "more" button and the rename field are excluded.

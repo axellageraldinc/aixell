@@ -53,7 +53,10 @@ export function createBridge({ extensionIds = [], dataDir, isSessionValid = () =
 
   function openStream(req, res, { sessionToken, user }) {
     assertExtensionOrigin(req);
-    if (conn) { try { conn.res.end(); } catch { /* already closed */ } failAll('browser_replaced', 'Another browser connected.'); }
+    if (conn) {
+      try { conn.res.write('event: replaced\ndata: {"reason":"browser_replaced"}\n\n'); conn.res.end(); } catch { /* already closed */ }
+      failAll('browser_replaced', 'Another browser connected.');
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no', 'X-Content-Type-Options': 'nosniff' });
     res.write(`event: hello\ndata: ${JSON.stringify({ user })}\n\n`);
     const me = { res, sessionToken, user, since: Date.now() };

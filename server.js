@@ -11,7 +11,7 @@ import { HttpError, SECURITY_HEADERS, allowFramingBy, parseCookies, readBody, re
 import { createAuthenticator, readAuthRecord } from './src/auth.js';
 import { createSessionStore, sessionFile } from './src/web-sessions.js';
 import { createBridge } from './src/browser-bridge.js';
-import { bind as bindChat, bindingOf, byKey as chatByKey, extSessionOf } from './src/ext-chats.js';
+import { bind as bindChat, bindingOf, byKey as chatByKey, extSessionOf, forget as forgetChat } from './src/ext-chats.js';
 import { agentFetch, agentJson, getAgent, isOnline, listAgentDefinitions, publicAgent } from './src/agents.js';
 import { getModels, getServedModel, isRoutedChat, isOfferedModel } from './src/models.js';
 import { coverFile, listCovers, makeCover, removeCover, thumbFile } from './src/covers.js';
@@ -454,7 +454,7 @@ async function streamChat(req, res, agent) {
   if (bridge?.enabled()) {
     const ext = extSessionOf(req.headers);
     let binding = bindingOf(agent.name, sessionId);
-    if (!binding && ext) binding = bindChat(agent.name, sessionId, ext); // the first message from the extension ties the chat to its session
+    if (!binding && ext && created) binding = bindChat(agent.name, sessionId, ext); // only a new chat started from the extension is bound to its session
     browserPart = binding ? browserHintBound(binding, await browserContext(binding)) : (bridge.status().connected ? BROWSER_HINT_UNBOUND : null);
   }
   if (followups.enabled()) followups.noteUserTurn(agent.name, sessionId);
@@ -767,7 +767,11 @@ async function apiRoute(req, res, url, session) {
       if (method === 'GET') {
         const limit = clamp(url.searchParams.get('limit'), 1, 100, 30);
         const offset = clamp(url.searchParams.get('offset'), 0, 100_000, 0);
-        return sendJson(res, 200, await agentJson(agent, `/api/sessions?limit=${limit}&offset=${offset}${sourceFilter(url.searchParams.get('source'))}`));
+        const data = await agentJson(agent, `/api/sessions?limit=${limit}&offset=${offset}${sourceFilter(url.searchParams.get('source'))}`);
+        const tag = (s) => { const b = bindingOf(agent.name, s.id); return b ? { ...s, ext_binding: { sessionRef: b.sessionRef, sessionName: b.sessionName } } : s; };
+        if (Array.isArray(data?.sessions)) data.sessions = data.sessions.map(tag);
+        if (Array.isArray(data?.data)) data.data = data.data.map(tag);
+        return sendJson(res, 200, data);
       }
       if (method === 'POST') {
         const body = await readJson(req, 4096);
@@ -812,7 +816,9 @@ async function apiRoute(req, res, url, session) {
         const context = exact ? { tokens: exact, approx: false } : (getContext(agent.name, idOrRun) ?? (averagePrompt(session) ? { tokens: averagePrompt(session), approx: true } : null));
         await loadPrices(agent);
         const web_cost = estimateCost(session, priceOf(agent, session.model));
-        return sendJson(res, 200, { ...data, session: { ...session, web_run: runInfo(agent.name, idOrRun), web_settings: getSettings(agent.name, idOrRun), web_context: context, web_cost, web_models: getTrail(agent.name, idOrRun) } });
+        const b = bindingOf(agent.name, idOrRun);
+        const ext_binding = b ? { sessionRef: b.sessionRef, sessionName: b.sessionName } : null;
+        return sendJson(res, 200, { ...data, session: { ...session, web_run: runInfo(agent.name, idOrRun), web_settings: getSettings(agent.name, idOrRun), web_context: context, web_cost, web_models: getTrail(agent.name, idOrRun), ext_binding } });
       }
       if (tail === 'rewind' && method === 'POST') {
         await webSession(agent, idOrRun);
@@ -828,6 +834,7 @@ async function apiRoute(req, res, url, session) {
       if (!tail && method === 'DELETE') {
         await webSession(agent, idOrRun);
         removeCover(agent, idOrRun);
+        forgetChat(agent.name, idOrRun);
         const remove = () => agentJson(agent, sessionPath, { method: 'DELETE' });
         const busy = new HttpError(409, 'A reply in this chat is still running or stuck. Press Stop first, or try again in a moment.', 'chat_busy');
         try {
