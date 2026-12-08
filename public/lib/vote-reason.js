@@ -5,13 +5,37 @@ import { icon } from './icons.js';
 import { t } from './i18n.js';
 
 const MAX_LEN = 240;
+const EDGE_GAP = 8;
+const ANCHOR_GAP = 6;
+const SETTLE_DELAYS = [150, 350];
 
 let panel = null;
 let anchor = null;
 let activeCleanup = null;
 
-function viewportHeight() {
-  return window.visualViewport?.height ?? window.innerHeight;
+function visibleViewport() {
+  const vv = window.visualViewport;
+  return {
+    top: vv?.offsetTop ?? 0,
+    left: vv?.offsetLeft ?? 0,
+    width: vv?.width ?? window.innerWidth,
+    height: vv?.height ?? window.innerHeight,
+  };
+}
+
+export function computeVoteReasonPosition(rect, { width, height }, view) {
+  const minLeft = view.left + EDGE_GAP;
+  const maxLeft = Math.max(minLeft, view.left + view.width - width - EDGE_GAP);
+  const left = Math.max(minLeft, Math.min(rect.right - width, maxLeft));
+
+  const minTop = view.top + EDGE_GAP;
+  const maxTop = Math.max(minTop, view.top + view.height - height - EDGE_GAP);
+  const below = rect.bottom + ANCHOR_GAP;
+  const above = rect.top - height - ANCHOR_GAP;
+  const preferred = below + height <= view.top + view.height - EDGE_GAP ? below : above;
+  const top = Math.max(minTop, Math.min(preferred, maxTop));
+
+  return { left: Math.round(left), top: Math.round(top) };
 }
 
 function place() {
@@ -20,10 +44,7 @@ function place() {
   if (!rect.width && !rect.height) { closeVoteReason(false); return; }
   const width = panel.offsetWidth || 280;
   const height = panel.offsetHeight || 120;
-  const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
-  const vh = viewportHeight();
-  const below = rect.bottom + 6;
-  const top = below + height > vh - 8 ? Math.max(8, rect.top - height - 6) : below;
+  const { left, top } = computeVoteReasonPosition(rect, { width, height }, visibleViewport());
   panel.style.left = `${left}px`;
   panel.style.top = `${top}px`;
 }
@@ -97,19 +118,41 @@ export function openVoteReason(trigger, { vote, reason = '', onSave }) {
     event.stopImmediatePropagation();
     closeVoteReason(true);
   };
+  const timers = new Set();
+  const clearTimers = () => {
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
+  };
+  const scheduleSettle = () => {
+    place();
+    clearTimers();
+    for (const delay of SETTLE_DELAYS) {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        place();
+      }, delay);
+      timers.add(id);
+    }
+  };
   const onPlace = () => place();
 
   document.addEventListener('pointerdown', onPointerDown, true);
   document.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('resize', onPlace);
-  window.visualViewport?.addEventListener('resize', onPlace);
+  window.addEventListener('resize', scheduleSettle);
+  window.visualViewport?.addEventListener('resize', scheduleSettle);
+  window.visualViewport?.addEventListener('scroll', onPlace);
   document.addEventListener('scroll', onPlace, true);
+  input.addEventListener('focus', scheduleSettle);
+  scheduleSettle();
 
   activeCleanup = () => {
+    clearTimers();
     document.removeEventListener('pointerdown', onPointerDown, true);
     document.removeEventListener('keydown', onKeyDown, true);
-    window.removeEventListener('resize', onPlace);
-    window.visualViewport?.removeEventListener('resize', onPlace);
+    window.removeEventListener('resize', scheduleSettle);
+    window.visualViewport?.removeEventListener('resize', scheduleSettle);
+    window.visualViewport?.removeEventListener('scroll', onPlace);
     document.removeEventListener('scroll', onPlace, true);
+    input.removeEventListener('focus', scheduleSettle);
   };
 }
