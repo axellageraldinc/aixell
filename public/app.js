@@ -38,7 +38,6 @@ const offlineBanner = $('#offline-banner');
 
 // The big panels are fetched the first time they are opened, so start-up does not load and parse code nobody asked for yet.
 const unavailable = () => notify(t('app.loadFailed'));
-const openUsage = () => import('./lib/provider-usage.js').then((m) => m.openUsage(), unavailable);
 const openKnowledge = () => import('./lib/knowledge.js').then((m) => m.openKnowledge(), unavailable);
 const openSettings = (options) => import('./lib/agent-settings.js').then((m) => m.openSettings(options), unavailable);
 
@@ -68,7 +67,6 @@ function bindUserMenu() {
     openMenu(
       anchor,
       [
-        { label: t('usage.title'), testid: 'usage-open', action: openUsage },
         { label: t('knowledge.title'), testid: 'knowledge-open', action: openKnowledge },
         { label: t('inspector.title'), testid: 'inspector-open', action: () => emit('inspector:toggle') },
         { label: t('settings.title'), testid: 'settings-open', action: () => openSettings({ signOutAll: () => signOut('/api/logout-all') }) },
@@ -81,7 +79,6 @@ function bindUserMenu() {
   button.addEventListener('click', () => show(button));
   // The Feed style has its own account button (bottom tab bar).
   on('feed:account', show);
-  on('feed:usage', () => openUsage());
   on('feed:settings', () => openSettings({ signOutAll: () => signOut('/api/logout-all') }));
 }
 

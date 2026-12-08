@@ -1,15 +1,11 @@
-// Info chat (the drawer): this chat only (key/value rows + context bar). The agent-wide statistics are in the Usage dialog.
+// Chat info (the drawer): this chat only (key/value rows + context bar).
 import { h, $ } from './dom.js';
-import { api, agentPath } from './api.js';
 import { state, on } from './state.js';
-import { statusBlock, skeletonRows } from './ui.js';
-import { fmtInt, fmtCompact, fmtMoney } from './format.js';
+import { fmtInt, fmtMoney } from './format.js';
 import { contextInfo } from './models.js';
 import { copyWithFeedback } from './clipboard.js';
-import { barChart } from './chart.js';
 import { t } from './i18n.js';
 
-const DAYS = 30;
 const sessionEl = $('#usage-session');
 
 const section = (title, ...children) => h('section', { className: 'usage-section' }, h('h3', {}, title), children);
@@ -61,70 +57,6 @@ function renderSession() {
         [t('usage.session.cost'), s.web_cost ? `${s.web_cost.basis === 'list-price' ? '≈ ' : ''}${fmtMoney(s.web_cost.amount, s.web_cost.currency)}` : '—'],
       ]),
       contextBar(),
-    ),
-  );
-}
-
-// Last 30 days of the whole agent (every chat). Not part of the per-chat panel: it lives in the account menu → Usage, tab "30-day stats".
-export function agentUsageNode() {
-  const agent = state.agent;
-  const el = h('div', { className: 'usage-agent', 'data-testid': 'usage-agent' }, ...skeletonRows(4, 'skeleton-line'));
-  const load = async () => {
-    el.replaceChildren(...skeletonRows(4, 'skeleton-line'));
-    try {
-      const data = await api(`${agentPath(agent)}/usage?days=${DAYS}`);
-      renderAgent(el, data);
-    } catch (err) {
-      el.replaceChildren(statusBlock({ kind: 'error', text: err.message, onRetry: load }));
-    }
-  };
-  load();
-  return el;
-}
-
-function renderAgent(el, { totals, byDay, byModel, currency }) {
-  el.replaceChildren(
-    section(
-      t('usage.period.days', { days: DAYS }),
-      kv([
-        [t('usage.period.sessions'), fmtInt(totals.sessions)],
-        [t('usage.session.apiCalls'), fmtInt(totals.apiCalls)],
-        [t('usage.session.input'), fmtInt(totals.inputTokens)],
-        [t('usage.session.output'), fmtInt(totals.outputTokens)],
-        [t('usage.session.cacheRead'), fmtInt(totals.cacheReadTokens)],
-        [t('usage.session.reasoning'), fmtInt(totals.reasoningTokens)],
-        [t('usage.session.cost'), fmtMoney(totals.estimatedCost, currency)],
-      ]),
-      byDay?.length ? h('div', { className: 'usage-chart' }, h('p', { className: 'muted' }, t('usage.chart.label')), barChart(byDay, currency)) : h('p', { className: 'muted' }, t('usage.chart.empty')),
-    ),
-    section(t('usage.models.title'), modelTable((byModel ?? []).filter((r) => r.apiCalls > 0), currency)),
-  );
-}
-
-function modelTable(rows, currency) {
-  if (rows.length === 0) return h('p', { className: 'muted' }, t('usage.models.empty'));
-  const cell = (text, className) => h('td', { className }, text);
-  return h(
-    'div',
-    { className: 'table-wrap' },
-    h(
-      'table',
-      { className: 'usage-table' },
-      h('thead', {}, h('tr', {}, [t('usage.models.model'), t('usage.models.apiCalls'), t('usage.models.inOut'), t('usage.models.cost')].map((label, i) => h('th', { scope: 'col', className: i ? 'num' : '' }, label)))),
-      h(
-        'tbody',
-        {},
-        rows.map((r) =>
-          h(
-            'tr',
-            {},
-            cell(r.model ?? '—', 'mono'),
-            cell(fmtInt(r.apiCalls), 'num'),
-            cell(`${fmtCompact(r.inputTokens)} / ${fmtCompact(r.outputTokens)}`, 'num'),
-            cell(fmtMoney(r.estimatedCost, currency), 'num'),
-          ),
-        ),
-      ),
     ),
   );
 }

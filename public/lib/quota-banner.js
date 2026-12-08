@@ -1,6 +1,7 @@
 // Warns above the thread when a plan window (weekly / monthly) is nearly used up. Dismissing hides that window at that
 // level until its reset; crossing the next level brings the warning back.
 import { $ } from './dom.js';
+import { api, agentPath } from './api.js';
 import { on, state } from './state.js';
 import { fmtMoney, fmtDateTime } from './format.js';
 import { t } from './i18n.js';
@@ -34,11 +35,9 @@ function render(data) {
   const reset = w.resetsAt ? ` ${t('usage.reset', { time: fmtDateTime(w.resetsAt) })}` : '';
   banner.dataset.level = level >= 95 ? 'danger' : 'warn';
   banner.replaceChildren();
-  const text = document.createElement('button');
-  text.type = 'button';
+  const text = document.createElement('span');
   text.className = 'quota-text';
   text.textContent = t('usage.quota.banner', { label: w.label.toLowerCase(), pct: Math.round(w.usedPercent), money, reset });
-  text.addEventListener('click', () => import('./provider-usage.js').then((m) => m.openUsage()));
   const close = document.createElement('button');
   close.type = 'button';
   close.className = 'ibtn quota-close';
@@ -53,7 +52,7 @@ let checking = false;
 async function check() {
   if (checking || !state.agent || document.visibilityState !== 'visible') return;
   checking = true;
-  try { render(await (await import('./provider-usage.js')).loadProviderUsage()); } catch { /* the usage panel reports errors itself */ } finally { checking = false; }
+  try { render(await api(`${agentPath(state.agent)}/provider-usage`)); } catch { /* silent */ } finally { checking = false; }
 }
 
 export function initQuotaBanner() {

@@ -344,9 +344,8 @@ export function initFeedShell() {
   const tabHome = tab('home', t('feed.home'), () => { closeDrawer(); tapHome(); });
   const tabSearch = tab('search', t('feed.search'), () => openPanel('search'));
   const tabNew = tab('square-plus', t('chat.new'), () => { closeDrawer(); open(null); });
-  const tabUsage = tab('bar-chart', t('usage.title'), () => emit('feed:usage'));
   const tabMe = tab(meFace(), t('account.menu.label'), () => emit('feed:account', tabMe));
-  const tabs = h('nav', { className: 'feed-nav', 'aria-label': t('feed.nav'), 'data-testid': 'feed-nav' }, tabHome, tabSearch, tabNew, tabUsage, tabMe);
+  const tabs = h('nav', { className: 'feed-nav', 'aria-label': t('feed.nav'), 'data-testid': 'feed-nav' }, tabHome, tabSearch, tabNew, tabMe);
   document.body.append(tabs);
 
   // ---- desktop: navigation column ----
@@ -356,7 +355,6 @@ export function initFeedShell() {
   // Search and the chat list are one panel, so there is one entry for it; the paper plane is the Telegram import.
   const sTelegram = item('send', t('feed.importShort'), () => { closePanel(); $('#telegram-open')?.click(); });
   const sNew = item('square-plus', t('chat.new'), () => { closePanel(); open(null); });
-  const sUsage = item('bar-chart', t('usage.title'), () => emit('feed:usage'));
   const sMe = item(meFace(), t('settings.title'), () => emit('feed:settings'));
   const sMore = item('menu', t('feed.more'), () => emit('feed:account', sMore), 'feed-side-more');
   const NAV_KEY = 'hermes.feedNav';
@@ -369,7 +367,7 @@ export function initFeedShell() {
     paintToggle();
   });
   paintToggle();
-  const side = h('nav', { className: 'feed-side', 'aria-label': t('feed.nav.main'), 'data-testid': 'feed-side' }, h('span', { className: 'feed-side-brand' }, h('b', {}, 'aixell'), h('i', {}, 'a')), sHome, sSearch, sTelegram, sNew, sUsage, sMe, sMore);
+  const side = h('nav', { className: 'feed-side', 'aria-label': t('feed.nav.main'), 'data-testid': 'feed-side' }, h('span', { className: 'feed-side-brand' }, h('b', {}, 'aixell'), h('i', {}, 'a')), sHome, sSearch, sTelegram, sNew, sMe, sMore);
   side.append(toggle);
   app.prepend(side);
   document.addEventListener('pointerdown', (event) => {
