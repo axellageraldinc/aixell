@@ -25,10 +25,10 @@ const BUILTIN_TYPES = {
 // Drop-in types from <dataDir>/providers/*.js are loaded once, when this module is first imported.
 const TYPES = { ...(await loadProviderDropins(path.join(config.dataDir, 'providers'), { builtin: Object.keys(BUILTIN_TYPES) })), ...BUILTIN_TYPES };
 
-// Chains moved here unchanged from the code that used to hard-code them (see src/fresh/llm.js for how they are used).
-const CLASSIFIER_CHAIN = [{ model: 'jev-1-13:free', timeoutMs: 25_000, bonus: 6 }, { model: 'clef:free', timeoutMs: 15_000, bonus: 3 }, { model: 'clef-flash:free', timeoutMs: 15_000, bonus: 0 }];
-const WRITER_CHAIN = [{ model: 'deepseek-v4-1-flash:free', maxPerDay: 3000 }, { model: 'deepseek-v4-1-flash', maxPerDay: 200, paid: true }];
-const IMAGE_CHAIN = [{ model: 'agnes-image-2-5-flash:free' }, { model: 'agnes-image-2-1-flash:free' }, { model: 'agnes-image-2-0-flash:free' }];
+// Default chains used by gatewayCapabilities() (offline mock and tests).
+const CLASSIFIER_CHAIN = [{ model: 'classifier-primary', timeoutMs: 25_000, bonus: 6 }, { model: 'classifier-fallback', timeoutMs: 15_000, bonus: 3 }, { model: 'classifier-fast', timeoutMs: 15_000, bonus: 0 }];
+const WRITER_CHAIN = [{ model: 'writer-free', maxPerDay: 3000 }, { model: 'writer-paid', maxPerDay: 200, paid: true }];
+const IMAGE_CHAIN = [{ model: 'image-primary' }, { model: 'image-fallback' }, { model: 'image-backup' }];
 
 // Every capability bound to one provider, with the chains the Feed pipeline uses.
 export function gatewayCapabilities(provider) {
@@ -36,7 +36,7 @@ export function gatewayCapabilities(provider) {
     writer: { provider, chain: WRITER_CHAIN, waitMs: 90_000, chatWaitMs: 30_000 },
     classifier: { provider, chain: CLASSIFIER_CHAIN, waitMs: 90_000 },
     socialSearch: { provider },
-    images: { provider, chain: IMAGE_CHAIN, sceneModel: 'deepseek-v4-1-flash' },
+    images: { provider, chain: IMAGE_CHAIN, sceneModel: 'writer-paid' },
     transcription: { provider, model: 'whisper-large-v3-turbo' },
     speech: { provider, model: 'tts-1', voice: 'alloy' },
     models: { provider },

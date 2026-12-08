@@ -35,5 +35,5 @@ test('offline: the mock has no quota, so no slot is taken and no model is paused
   await llm.systemOne(agent, { q: { type: 'noul', instructions: { item: 'x', question: 'y' }, criteria: { true: 'yes', false: 'no' } } });
   const after = llm.llmUsage(agent).models;
   assert.deepEqual(llm.restingModels(), []);
-  assert.equal(after['jev-1-13:free'].perMin, before['jev-1-13:free']?.perMin ?? 0, 'the mock call took no slot');
+  assert.equal(after['classifier-primary'].perMin, before['classifier-primary']?.perMin ?? 0, 'the mock call took no slot');
 });

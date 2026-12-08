@@ -132,10 +132,10 @@ test('mock-gateway: classify turns typed tasks into /classify questions and norm
       { id: 'r:1', type: 'score', item: 'GPU news', question: 'Match?', scale: ['no', 'maybe', 'yes'] },
       { id: 'b:1', type: 'bool', item: 'GPU news', question: 'Deal?', true: 'a deal', false: 'not a deal' },
     ];
-    const answers = await p.classify.classify({ state: 'a reader', tasks, model: 'jev', timeoutMs: 5000 });
+    const answers = await p.classify.classify({ state: 'a reader', tasks, model: 'classifier-a', timeoutMs: 5000 });
     assert.deepEqual(answers, { 'c:1': { choice: 'pc' }, 'r:1': { score: 2 }, 'b:1': { p: 0.25 } });
     assert.deepEqual(gw.requests.find((r) => r.path === '/classify').body, {
-      model: 'jev', state: 'a reader',
+      model: 'classifier-a', state: 'a reader',
       questions: {
         'c:1': { type: 'choice', instructions: { item: 'GPU news', question: 'Which?' }, criteria: { pc: 'PC stuff', ai: 'AI stuff' } },
         'r:1': { type: 'score', instructions: { item: 'GPU news', question: 'Match?' }, criteria: ['no', 'maybe', 'yes'] },
@@ -143,9 +143,9 @@ test('mock-gateway: classify turns typed tasks into /classify questions and norm
       },
     });
     gw.handlers['POST /classify'] = () => ({ status: 429, body: {}, headers: { 'Retry-After': '3' } });
-    await assert.rejects(p.classify.classify({ state: '', tasks, model: 'jev' }), (e) => e.status === 429 && e.retryAfter === 3 && e.message === 'jev 429');
+    await assert.rejects(p.classify.classify({ state: '', tasks, model: 'classifier-a' }), (e) => e.status === 429 && e.retryAfter === 3 && e.message === 'classifier-a 429');
     gw.handlers['POST /classify'] = () => ({ status: 200, body: { nothing: 1 } });
-    await assert.rejects(p.classify.classify({ state: '', tasks, model: 'jev' }), /jev no answers/);
+    await assert.rejects(p.classify.classify({ state: '', tasks, model: 'classifier-a' }), /classifier-a no answers/);
   } finally { await gw.close(); }
 });
 

@@ -6,7 +6,7 @@ import { boot, AGENT_NAME } from '../helpers/boot.js';
 import { startFakeGateway, GW_KEY } from '../helpers/fake-gateway.js';
 
 const SESSION = 'api_1793099803_a51abe8c';
-const SERVED = 'agnes-3-0-flash:free';
+const SERVED = 'served-model-a';
 
 const routedProviders = (url) => ({
   providers: { gw: { type: 'openai-compatible', baseUrl: url, apiKey: 'env:HW_LOCAL_KEY' } },

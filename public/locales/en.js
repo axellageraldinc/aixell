@@ -610,7 +610,7 @@ export default {
   // settings
   'settings.account.signOutAll.hint': 'Sign out on every device, including phones and the installed app.',
   'settings.account.title': 'Account',
-  'settings.agent.covers.hint': 'The first message of a chat is sent to the free image model (agnes) to generate a picture, once per chat, and stored on the server. Turn off if chats must not be sent there.',
+  'settings.agent.covers.hint': 'The first message of a chat is sent to the configured image model to generate a picture, once per chat, and stored on the server. Turn off if chats must not be sent there.',
   'settings.agent.covers.label': 'Cover images on the Feed home',
   'settings.agent.covers.title': 'Cover images (Feed style)',
   'settings.agent.covers.toggle': 'Generate an image for each chat',

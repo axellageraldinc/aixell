@@ -15,7 +15,7 @@ const store = await import('../../src/fresh/store.js');
 const rl = await import('../../src/providers/ratelimit.js');
 const compat = await import('../../src/providers/compat.js');
 
-const FREE = 'deepseek-v4-1-flash:free';
+const FREE = 'writer-free';
 const agentOf = (baseUrl) => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'hw-parse-'));
   fs.writeFileSync(path.join(home, '.env'), `GATEWAY_API_KEY=${GW_KEY}\n`);

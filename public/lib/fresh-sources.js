@@ -82,12 +82,11 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
   }
 
   // Per model: requests in the last minute (against the limit), calls and 429s in the last hour, time spent waiting for a slot.
-  const MODEL_SHORT = { 'jev-1-13:free': 'jev', 'clef:free': 'clef', 'clef-flash:free': 'clef-flash', 'deepseek-v4-1-flash:free': 'writer free' };
   function modelLines(llm) {
     const rows = Object.entries(llm?.models ?? {});
     if (!rows.length) return null;
     return h('div', { 'data-testid': 'fresh-models' }, rows.map(([name, m]) => h('p', { className: 'fr-s-handles', 'data-model': name },
-      h('b', {}, `${MODEL_SHORT[name] ?? name}: `), `${t('feed.metrics.perMinute', { n: m.perMin, limit: m.limit })} · ${t('feed.metrics.callsHour', { n: m.calls1h })} · 429: ${m.r429_1h} · ${t('feed.metrics.waited', { n: Math.round((m.waitedMs1h ?? 0) / 1000) })}${m.pausedS ? ` · ${t('feed.metrics.paused', { n: m.pausedS })}` : ''}`)));
+      h('b', {}, `${name}: `), `${t('feed.metrics.perMinute', { n: m.perMin, limit: m.limit })} · ${t('feed.metrics.callsHour', { n: m.calls1h })} · 429: ${m.r429_1h} · ${t('feed.metrics.waited', { n: Math.round((m.waitedMs1h ?? 0) / 1000) })}${m.pausedS ? ` · ${t('feed.metrics.paused', { n: m.pausedS })}` : ''}`)));
   }
   const writerCounts = (llm) => (llm ? {
     [t('feed.writerStats.free')]: llm.free,
@@ -243,7 +242,7 @@ export async function openFreshSources({ onChange, onOrder } = {}) {
   function glossaryBlock(contentLanguage) {
     const out = h('div', { className: 'fr-s-gloss' }, h('p', { className: 'dlg-note' }, t('common.loading')));
     const box = h('details', { className: 'dlg-details', 'data-testid': 'fresh-glossary' }, h('summary', {}, t('feed.glossary.title')), out);
-    const WHO = { seed: t('feed.glossary.who.seed'), jev: 'System One', owner: t('feed.glossary.who.owner') };
+    const WHO = { seed: t('feed.glossary.who.seed'), classifier: 'System One', owner: t('feed.glossary.who.owner') };
     let entries = [];
     const search = h('input', { type: 'search', className: 'input input-sm', placeholder: t('feed.glossary.search'), 'aria-label': t('feed.glossary.search'), autocomplete: 'off', spellcheck: 'false', 'data-testid': 'fresh-gloss-search' });
     const list = h('div', { className: 'fr-s-list' });

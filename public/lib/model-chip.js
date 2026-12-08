@@ -18,7 +18,7 @@ const remembered = () => { try { return localStorage.getItem(LABEL_KEY); } catch
 function refresh() {
   const model = effectiveModelId();
   const { reasoningEffort: effort, serviceTier } = currentSettings();
-  // A routed gateway pins one real model per conversation: name it beside the route ("xellter - agnes-3-0-flash:free").
+  // A routed gateway pins one real model per conversation: name it beside the route ("xellter - claude-sonnet").
   const served = servedModelId();
   const shown = model && served && served !== model ? `${model} - ${served}` : model;
   const label = shown ? [shown, effort ? effort : null, serviceTier === 'priority' ? 'priority' : null].filter(Boolean).join(' · ') : null;

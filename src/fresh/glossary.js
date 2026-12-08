@@ -192,7 +192,7 @@ export function setDecision(term, decision, { source = 'owner', form = '', bad }
   return entryOf(t);
 }
 // A System One decision never replaces anything already there.
-export const cacheDecision = (term, decision, source = 'jev') => store.glossaryPut({ term: normTerm(term), decision, source, form: decision.startsWith(prefixOf()) ? decision.slice(prefixOf().length) : null }, false);
+export const cacheDecision = (term, decision, source = 'classifier') => store.glossaryPut({ term: normTerm(term), decision, source, form: decision.startsWith(prefixOf()) ? decision.slice(prefixOf().length) : null }, false);
 
 // A compact block for another prompt (the chat system message): the keep-terms used most, then the translations.
 export function glossaryForPrompt(n = 40) {

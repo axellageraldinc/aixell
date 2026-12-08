@@ -244,7 +244,7 @@ export function mergeMeta(id, fields) {
   db.prepare('UPDATE items SET meta = ? WHERE id = ?').run(JSON.stringify({ ...meta, ...fields }), id);
 }
 
-// ---------- glossary (term -> keep in English | <code>:<rendering>; source jev | owner | seed) ----------
+// ---------- glossary (term -> keep in English | <code>:<rendering>; source classifier | owner | seed) ----------
 export const glossaryAll = () => db.prepare('SELECT term, decision, source, bad, form, hits, updated_at FROM glossary ORDER BY term').all();
 export const glossaryGet = (term) => db.prepare('SELECT term, decision, source, bad, form, hits, updated_at FROM glossary WHERE term = ?').get(term) ?? null;
 // replace: false leaves an existing row alone (seed and System One never overwrite what is already decided)

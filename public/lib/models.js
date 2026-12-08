@@ -133,7 +133,7 @@ export const hadLiveSeed = (key) => liveSeeded.has(key);
 export const clearLiveSeed = (key) => liveSeeded.delete(key);
 
 // The real model behind a routed gateway, per chat: the gateway pins one model per conversation, so the composer can
-// name it beside the route ("xellter - agnes-3-0-flash:free"). Only a routed catalogue has one; otherwise null.
+// name it beside the route ("xellter - claude-sonnet"). Only a routed catalogue has one; otherwise null.
 const served = new Map(); // key -> model id (string) | null
 const servedAt = new Map(); // key -> ms of the last read attempt (throttle)
 const servedToken = new Map(); // key -> newest read, so an older answer cannot overwrite it

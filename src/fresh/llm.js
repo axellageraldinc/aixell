@@ -14,7 +14,7 @@ import { chatOnce, classifyOnce, freeChat, isLimit } from '../providers/chain.js
 // questions (category, taste, deals/spam, writing quality, glossary terms) and the `writer` capability for the cards and the
 // small chat jobs (dedupe, threads, term forms). The compat config in src/providers/compat.js reproduces the chains this file
 // used to hard-code, so the behaviour is unchanged:
-//  - the classifier is free and fast; the router spreads the load over its chain (the model with the most free capacity, jev
+//  - the classifier is free and fast; the router spreads the load over its chain (the model with the most free capacity
 //    preferred when idle) and moves on when one errors or times out. Every free model has its own request limit
 //    (ratelimit.js, 20 a minute): a call waits for a slot, and a 429 pauses that model.
 //  - The writer turns an article into a card in the configured content language. The free chat model goes first, the classifier checks its work, and

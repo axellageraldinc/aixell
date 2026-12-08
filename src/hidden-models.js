@@ -8,7 +8,7 @@ import { config } from './config.js';
 //   [ids]             older shape: these are hidden
 const file = path.join(config.dataDir, 'hidden-models.json');
 let store = {
-  'opencode-go': { allow: ['claude-haiku-5-5', 'deepseek-v4.1-flash', 'gemini-3.5-flash-lite', 'glm-5.3-flash', 'gpt-6-luna', 'jev-1.13', 'mimo-v2.6-flash-free', 'minimax-m3', 'qwen3.6-plus', 'qwen3.8-flash'] },
+  'opencode-go': { allow: ['claude-haiku-5-5', 'deepseek-v4.1-flash', 'gemini-3.5-flash-lite', 'glm-5.3-flash', 'gpt-6-luna', 'mimo-v2.6-flash-free', 'minimax-m3', 'qwen3.6-plus', 'qwen3.8-flash'] },
 };
 try { store = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* first run: the seed above */ }
 

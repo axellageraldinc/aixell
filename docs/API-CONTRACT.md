@@ -121,7 +121,7 @@ has `provider` (what a pick sends back), `source` (the group label) and, for a r
 ### `GET /api/agents/:a/models/served?session=<id>`
 Only a routed gateway that declares `servedModelPath` can answer it: the server asks the gateway which real model that
 conversation is on (the gateway's own session endpoint) and returns
-`{routed:true, model:"agnes-3-0-flash:free", models:["agnes-3-0-flash:free"]}`, or `{routed:true, model:null, models:[]}`
+`{routed:true, model:"claude-sonnet", models:["claude-sonnet"]}`, or `{routed:true, model:null, models:[]}`
 before the conversation's first request (and when the gateway cannot say). A catalogue that is not routed returns
 `{routed:false, model:null, models:[]}` without calling anyone. `model` is the live pin; `models` lists the models that
 conversation has used. Show the name beside the route (`<route> - <model>`), never invent one.

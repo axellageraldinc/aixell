@@ -24,24 +24,24 @@ test('a cover is drawn: scene from the text model, picture from the first image 
     assert.equal(await makeCover(agent, 's1', 'Planning a hiking trip in the mountains next month'), true);
     assert.ok(coverFile(agent, 's1'));
     const chat = gw.requests.find((r) => r.path === '/chat/completions').body;
-    assert.equal(chat.model, 'deepseek-v4-1-flash');
+    assert.equal(chat.model, 'writer-paid');
     assert.equal(chat.max_tokens, 90);
     assert.equal(chat.reasoning_effort, 'none');
     assert.equal(chat.messages[1].content, 'Planning a hiking trip in the mountains next month');
     const draw = gw.requests.find((r) => r.path === '/images/generations').body;
-    assert.equal(draw.model, 'agnes-image-2-5-flash:free');
-    assert.match(draw.prompt, /Scene: echo:deepseek-v4-1-flash\./);
+    assert.equal(draw.model, 'image-primary');
+    assert.match(draw.prompt, /Scene: echo:writer-paid\./);
     assert.equal(draw.size, '1024x1024');
 
     // the newest model is busy: the next draws, and the busy one is left alone afterwards
-    gw.handlers['POST /images/generations'] = (req) => (req.body.model === 'agnes-image-2-5-flash:free'
+    gw.handlers['POST /images/generations'] = (req) => (req.body.model === 'image-primary'
       ? { status: 429, body: { error: { message: 'too many requests' } }, headers: { 'Retry-After': '30' } }
       : { status: 200, body: { data: [{ b64_json: Buffer.alloc(3000, 1).toString('base64') }] } });
     assert.equal(await makeCover(agent, 's2', 'Comparing two budget laptops for programming'), true);
     const tried = gw.requests.filter((r) => r.path === '/images/generations').map((r) => r.body.model);
-    assert.deepEqual(tried.slice(1), ['agnes-image-2-5-flash:free', 'agnes-image-2-1-flash:free']);
+    assert.deepEqual(tried.slice(1), ['image-primary', 'image-fallback']);
     assert.equal(await makeCover(agent, 's3', 'Fixing a leaking kitchen tap at home'), true);
-    assert.deepEqual(gw.requests.filter((r) => r.path === '/images/generations').map((r) => r.body.model).slice(3), ['agnes-image-2-1-flash:free'], 'the resting model is skipped');
+    assert.deepEqual(gw.requests.filter((r) => r.path === '/images/generations').map((r) => r.body.model).slice(3), ['image-fallback'], 'the resting model is skipped');
   } finally { await gw.close(); }
 });
 

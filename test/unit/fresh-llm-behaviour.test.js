@@ -22,8 +22,8 @@ const store = await import('../../src/fresh/store.js');
 const rl = await import('../../src/providers/ratelimit.js');
 const compat = await import('../../src/providers/compat.js');
 
-const FREE = 'deepseek-v4-1-flash:free';
-const PAID = 'deepseek-v4-1-flash';
+const FREE = 'writer-free';
+const PAID = 'writer-paid';
 const clock = { t: 1_700_000_000_000, sleeps: [] };
 
 const agentOf = (baseUrl) => {
@@ -95,33 +95,33 @@ async function withGateway(fn, opts = { extras: true }) {
 }
 
 // ---------- classifier chain ----------
-test('classifier chain: the idle preference answers with jev first, a 500 falls over to clef and is counted', async () => {
+test('classifier chain: the idle preference answers with primary first, a 500 falls over to fallback and is counted', async () => {
   await withGateway(async (gw, agent) => {
-    const seen = classifier(gw, (req) => (req.body.model.startsWith('jev') ? { status: 500, body: {} } : answerSystemOne(req)));
+    const seen = classifier(gw, (req) => (req.body.model === 'classifier-primary' ? { status: 500, body: {} } : answerSystemOne(req)));
     const out = await llm.systemOne(agent, { q: { type: 'noul', instructions: { item: 'x', question: 'y' }, criteria: { true: 'yes', false: 'no' } } });
-    assert.deepEqual(seen, ['jev-1-13:free', 'clef:free']);
+    assert.deepEqual(seen, ['classifier-primary', 'classifier-fallback']);
     assert.equal(out.q.noul, 0.9);
     const u = llm.llmUsage();
-    assert.equal(u.s1['clef:free'], 1);
+    assert.equal(u.s1['classifier-fallback'], 1);
     assert.equal(u.s1Fail, 1);
   });
 });
 
 test('classifier chain: a 429 pauses that model for Retry-After and the next call takes another model', async () => {
   await withGateway(async (gw, agent) => {
-    let jev429 = true;
+    let primary429 = true;
     const seen = classifier(gw, (req) => {
-      if (req.body.model.startsWith('jev') && jev429) { jev429 = false; return { status: 429, body: {}, headers: { 'Retry-After': '30' } }; }
+      if (req.body.model === 'classifier-primary' && primary429) { primary429 = false; return { status: 429, body: {}, headers: { 'Retry-After': '30' } }; }
       return answerSystemOne(req);
     });
     const q = { q: { type: 'noul', instructions: { item: 'x', question: 'y' }, criteria: { true: 'yes', false: 'no' } } };
     assert.equal((await llm.systemOne(agent, q)).q.noul, 0.9);
-    assert.deepEqual(llm.restingModels(), ['jev-1-13:free']);
+    assert.deepEqual(llm.restingModels(), ['classifier-primary']);
     await llm.systemOne(agent, q);
-    assert.deepEqual(seen, ['jev-1-13:free', 'clef:free', 'clef:free'], 'the paused model is not tried again');
+    assert.deepEqual(seen, ['classifier-primary', 'classifier-fallback', 'classifier-fallback'], 'the paused model is not tried again');
     clock.t += 31_000;
     await llm.systemOne(agent, q);
-    assert.equal(seen.at(-1), 'jev-1-13:free', 'the pause ends after Retry-After');
+    assert.equal(seen.at(-1), 'classifier-primary', 'the pause ends after Retry-After');
   });
 });
 

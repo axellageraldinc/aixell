@@ -33,7 +33,7 @@ test('gatewayCapabilities binds every capability of one provider and a gateway o
     const reg = compat.providersFor(agentOf('any-provider', 'GATEWAY_API_KEY=abc\n'));
     assert.deepEqual(reg.flags(), { writer: true, classifier: true, images: true, socialSearch: true, transcription: true, speech: true, models: true, embeddings: false, usage: false });
     assert.equal(reg.provider('writer').type, 'mock-gateway');
-    assert.equal(reg.config('classifier').chain[0].model, 'jev-1-13:free');
+    assert.equal(reg.config('classifier').chain[0].model, 'classifier-primary');
     assert.equal(reg.config('writer').chain.find((e) => e.paid).maxPerDay, 200);
   } finally { compat.setProviderConfig(null); }
 });
