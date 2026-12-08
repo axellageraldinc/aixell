@@ -10,8 +10,6 @@ export const findModel = (id, provider) => state.models?.models.find((m) => m.id
 export const currentSettings = () => state.settings.get(sessionKey(state.agent, state.sessionId)) ?? {};
 export const effectiveModelId = () => currentSettings().model ?? state.models?.current?.model ?? null;
 export const effectiveProviderId = () => currentSettings().provider ?? state.models?.current?.provider ?? null;
-// Whether the open chat runs on a routed source (a gateway that picks the real model per request).
-export const onRoutedSource = () => state.models?.routed === true || findModel(effectiveModelId(), effectiveProviderId())?.routed === true;
 
 // silent: refresh in place (the list stays on screen) - used when the picker opens, so models switched off in the
 // provider console disappear without a page reload.
@@ -28,8 +26,6 @@ export async function loadModels({ silent = false } = {}) {
     if (agent !== state.agent) return;
     state.models = data;
     status = 'ready';
-    // A routed gateway knows the real model of the open chat; ask once the catalogue says it is routed.
-    if (data.routed === true || data.models?.some((m) => m.routed)) loadServedModel();
   } catch (err) {
     if (agent !== state.agent || (silent && state.models)) return;
     status = 'error';
@@ -38,12 +34,8 @@ export async function loadModels({ silent = false } = {}) {
   emit('models:changed');
 }
 
-// Whether an effort may be sent for this model.
-//
-// A plain catalogue knows which of its models can think, so an effort is only offered for those. A routed
-// gateway (xellter) resolves the real model per request and its catalogue entry carries no such flag, so the
-// flag would silently drop the effort the owner picked. The gateway decides what to do with it.
-const effortAllowed = (model, provider) => state.models?.routed === true || findModel(model, provider)?.routed === true || findModel(model, provider)?.reasoning === true;
+// Whether an effort may be sent for this model: only models that support reasoning accept an effort setting.
+const effortAllowed = (model, provider) => findModel(model, provider)?.reasoning === true;
 
 // Options sent with every chat request: only what the user picked plus the model the UI shows.
 export function chatOptions() {
@@ -131,47 +123,6 @@ const liveSeeded = new Set();
 export const noteLiveSeed = (key) => liveSeeded.add(key);
 export const hadLiveSeed = (key) => liveSeeded.has(key);
 export const clearLiveSeed = (key) => liveSeeded.delete(key);
-
-// The real model behind a routed gateway, per chat: the gateway pins one model per conversation, so the composer can
-// name it beside the route ("xellter - claude-sonnet"). Only a routed catalogue has one; otherwise null.
-const served = new Map(); // key -> model id (string) | null
-const servedAt = new Map(); // key -> ms of the last read attempt (throttle)
-const servedToken = new Map(); // key -> newest read, so an older answer cannot overwrite it
-const SERVED_MIN_GAP_MS = 4_000;
-
-export const servedModelId = () => (onRoutedSource() ? served.get(sessionKey(state.agent, state.sessionId)) ?? null : null);
-
-// Set straight from a run's `web.model` event: the chip changes the moment the gateway names (or changes) the model.
-export function setServedModel(sessionId, model) {
-  const agent = state.agent;
-  if (!agent || !sessionId || !model) return;
-  const key = sessionKey(agent, sessionId);
-  servedToken.set(key, (servedToken.get(key) ?? 0) + 1); // an older read in flight must not overwrite it
-  if (served.get(key) === model) return;
-  served.set(key, model);
-  emit('models:served');
-}
-
-// Best effort: a gateway that cannot say (no traffic yet, no such endpoint) leaves the plain route name. `sessionId`
-// is explicit because a run reports it for the chat it belongs to, which need not be the chat on screen.
-export async function loadServedModel(sessionId = state.sessionId) {
-  const agent = state.agent;
-  if (!agent || !sessionId || !onRoutedSource()) return;
-  const key = sessionKey(agent, sessionId);
-  const now = Date.now();
-  if (now - (servedAt.get(key) ?? 0) < SERVED_MIN_GAP_MS) return;
-  servedAt.set(key, now);
-  const token = (servedToken.get(key) ?? 0) + 1;
-  servedToken.set(key, token);
-  try {
-    const data = await api(`${agentPath(agent)}/models/served?session=${encodeURIComponent(sessionId)}`);
-    if (servedToken.get(key) !== token) return; // a newer read already answered
-    const model = typeof data?.model === 'string' && data.model ? data.model : null;
-    if (served.has(key) && served.get(key) === model) return; // nothing changed on screen
-    served.set(key, model);
-    emit('models:served');
-  } catch { /* keep the route name; the next turn asks again */ }
-}
 
 // Prompt size of the chat's latest call, kept by the server so it survives a reload. Never overrides a fresher value.
 export function seedContext(agent, session) {

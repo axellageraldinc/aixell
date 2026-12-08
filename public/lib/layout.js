@@ -1,6 +1,6 @@
 // Responsive shell: the sidebar becomes a left drawer under 900px; Escape and the scrim close drawers.
 import { $ } from './dom.js';
-import { emit, on } from './state.js';
+import { on } from './state.js';
 
 const sidebar = $('#sidebar');
 const opener = $('#open-sidebar');
@@ -23,7 +23,6 @@ export function initLayout() {
   opener.addEventListener('click', () => setOpen(!isOpen()));
   $('#scrim').addEventListener('click', () => {
     if (isOpen()) setOpen(false);
-    emit('inspector:close');
   });
   mobile.addEventListener('change', () => {
     document.body.classList.remove('sidebar-open');
@@ -31,8 +30,7 @@ export function initLayout() {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (document.body.classList.contains('inspector-open')) emit('inspector:close');
-    else if (isOpen() && mobile.matches) setOpen(false);
+    if (isOpen() && mobile.matches) setOpen(false);
   });
   initSwipe();
   on('sidebar:open', () => mobile.matches && !isOpen() && setOpen(true));
@@ -45,7 +43,7 @@ export function initLayout() {
 // inputs, dialogs, side panels, and while text is selected.
 const SWIPE_MIN_PX = 70;
 const SWIPE_MAX_MS = 700;
-const NO_SWIPE = 'textarea, input, pre, .table-wrap, .code-block, .openui-host, .md-media, .dlg, .artifact, .inspector, .lightbox, .pop, [data-no-swipe]';
+const NO_SWIPE = 'textarea, input, pre, .table-wrap, .code-block, .openui-host, .md-media, .dlg, .artifact, .lightbox, .pop, [data-no-swipe]';
 
 function scrollsSideways(el) {
   for (let node = el; node && node !== document.body; node = node.parentElement) {

@@ -1,5 +1,5 @@
-// Drives the real UI against an app with two model sources (a routed gateway and a fixed list): the popover shows one group
-// per source with an "Auto" row and real models, picking a model updates the chip, and nothing scrolls sideways.
+// Drives the real UI against an app with two model sources (a catalogue provider and a fixed list): the popover shows one
+// group per source, picking a model updates the chip, and nothing scrolls sideways.
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { boot, totp, TOTP_SECRET, USERNAME, PASSWORD } from '../helpers/boot.js';
@@ -11,9 +11,9 @@ const skip = bin ? false : 'no Chrome or Chromium found';
 const SHOTS = process.env.UI_SHOTS_DIR || '';
 
 const providersJson = (baseUrl) => JSON.stringify({
-  providers: { routed: { type: 'openai-compatible', baseUrl, apiKey: 'env:HW_ROUTE_KEY' } },
+  providers: { plain: { type: 'openai-compatible', baseUrl, apiKey: 'env:HW_LOCAL_KEY' } },
   capabilities: { models: { sources: [
-    { provider: 'routed', hermesProvider: 'route-h', routed: true, model: 'auto', label: 'Gateway' },
+    { provider: 'plain', hermesProvider: 'plain-h', allow: ['chat-a'], label: 'Provider' },
     { hermesProvider: 'fixed-h', models: ['fx-alpha', 'fx-beta'], label: 'Mine' },
   ] } },
 });
@@ -23,7 +23,7 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
     let app, gw, page;
     before(async () => {
       gw = await startFakeGateway();
-      app = await boot({ seed: 12, files: { 'providers.json': providersJson(gw.url) }, env: { HW_ROUTE_KEY: GW_KEY } });
+      app = await boot({ seed: 12, files: { 'providers.json': providersJson(gw.url) }, env: { HW_LOCAL_KEY: GW_KEY } });
       page = await launchBrowser(bin, { viewport });
       await page.navigate(`${app.base}/`);
       await page.waitFor("location.pathname === '/login.html'", { what: 'the login page' });
@@ -48,14 +48,12 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
         const pop = document.querySelector('#model-popover');
         return {
           groups: [...pop.querySelectorAll('[data-testid=model-group]')].map((g) => g.textContent.trim()),
-          options: [...pop.querySelectorAll('[data-testid=model-option]')].map((o) => o.dataset.provider + '/' + o.dataset.model),
-          auto: pop.querySelector('[data-testid=model-option]').innerText.includes('Auto'),
+          options: [...pop.querySelectorAll('[data-testid=model-option]')].filter((o) => !o.closest('.model-row')?.hidden).map((o) => o.dataset.provider + '/' + o.dataset.model),
         };
       })()`);
       if (SHOTS) await page.screenshot(`${SHOTS}/${name}-sources-popover.png`);
-      assert.deepEqual(info.groups, ['Gateway', 'Mine']);
-      assert.deepEqual(info.options, ['route-h/auto', 'fixed-h/fx-alpha', 'fixed-h/fx-beta']);
-      assert.equal(info.auto, true, 'the routed source is one Auto row');
+      assert.deepEqual(info.groups, ['Provider', 'Mine']);
+      assert.deepEqual(info.options, ['plain-h/chat-a', 'fixed-h/fx-alpha', 'fixed-h/fx-beta']);
       assert.equal(await page.ev('document.documentElement.scrollWidth <= window.innerWidth + 1'), true, 'no sideways scrolling');
 
       await page.ev("document.querySelector('#model-popover [data-model=fx-beta] [data-testid=model-option], #model-popover [data-testid=model-option][data-model=fx-beta]').click()");

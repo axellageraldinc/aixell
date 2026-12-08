@@ -66,7 +66,7 @@ const parserFor = (n, lim, clean = plain) => (text) => {
   });
 };
 
-// One model call with up to two retries (a routed gateway may hand each try to a different model, so a retry is a fresh draw). The call and the parsing are kept apart (chatChain would hide a bad answer behind "no paid
+// One model call with up to two retries. The call and the parsing are kept apart (chatChain would hide a bad answer behind "no paid
 // writer"), so the log says which of the two went wrong.
 async function askModel(agent, opts, parse) {
   let last = null;

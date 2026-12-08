@@ -13,7 +13,7 @@ import { createSessionStore, sessionFile } from './src/web-sessions.js';
 import { createBridge } from './src/browser-bridge.js';
 import { bind as bindChat, bindingOf, byKey as chatByKey, extSessionOf, forget as forgetChat } from './src/ext-chats.js';
 import { agentFetch, agentJson, getAgent, isOnline, listAgentDefinitions, publicAgent } from './src/agents.js';
-import { getModels, getServedModel, isRoutedChat, isOfferedModel } from './src/models.js';
+import { getModels, isOfferedModel } from './src/models.js';
 import { coverFile, listCovers, makeCover, removeCover, thumbFile } from './src/covers.js';
 import { setModelHidden } from './src/hidden-models.js';
 import { getProviderUsage } from './src/provider-usage.js';
@@ -29,7 +29,6 @@ import { rewindLastTurn } from './src/rewind.js';
 import { publicKey as pushKey, saveSubscription, removeSubscription, hasSubscription, lastFinished, notifyRunDone, notifyFollowup, sendTest } from './src/push.js';
 import { listFacts, updateFact, removeFact, readNotes, writeNotes, listSkills, readSkill, trashSkill } from './src/knowledge.js';
 import { startRun, findRun, runInfo, publish, attach, endRun, sseFrame } from './src/runs.js';
-import { getTrail, noteModel, forgetTrail } from './src/model-trail.js';
 import { readRetryState, readFatalError } from './src/retry-watch.js';
 import { getSettings, saveSettings, forgetSettings, getContext, saveContext } from './src/session-settings.js';
 import { priceOf, estimateCost, averagePrompt, loadPrices } from './src/pricing.js';
@@ -483,33 +482,8 @@ async function streamChat(req, res, agent) {
 
 const SSE_HEADERS = { ...SECURITY_HEADERS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' };
 
-// While a reply runs on a routed gateway, watch which real model it is served by and tell the page the moment it
-// changes (a `web.model` event, also kept in the replay). Each change is saved with its time so a reloaded chat can
-// still name the model(s) behind every reply. Best effort: a gateway that cannot say leaves everything as it was.
-const MODEL_SAMPLE_MS = 1_500;
-const RETRY_SAMPLE_MS = 3_000;
-function watchServedModel(run, agent, sessionId) {
-  let last = null;
-  let busy = false;
-  const sample = async () => {
-    if (busy || run.ended) return;
-    busy = true;
-    try {
-      const { model } = await getServedModel(agent, sessionId, { fresh: true });
-      if (model && model !== last && !run.ended) {
-        last = model;
-        const ts = Date.now() / 1000;
-        noteModel(agent.name, sessionId, model, ts);
-        publish(run, sseFrame('web.model', { session_id: sessionId, model, ts }));
-      }
-    } catch { /* keep the previous name */ } finally { busy = false; }
-  };
-  const timer = setInterval(sample, MODEL_SAMPLE_MS);
-  sample();
-  return async () => { clearInterval(timer); await sample(); };
-}
-
 // Tells the chat when the agent is retrying a failing model call (and clears it when a call goes through).
+const RETRY_SAMPLE_MS = 3_000;
 function watchRetries(run, agent, sessionId) {
   const since = Date.now() - 5_000;
   let last = 'null';
@@ -526,8 +500,6 @@ function watchRetries(run, agent, sessionId) {
 }
 
 async function pump(run, upstream, agent, sessionId, callsBefore, announce = true) {
-  const routed = isRoutedChat(agent, getSettings(agent.name, sessionId)?.provider);
-  const stopWatching = routed ? watchServedModel(run, agent, sessionId) : null;
   const stopRetries = watchRetries(run, agent, sessionId);
   try {
     for await (const chunk of upstream.body) publish(run, chunk);
@@ -535,7 +507,6 @@ async function pump(run, upstream, agent, sessionId, callsBefore, announce = tru
     publish(run, sseFrame('error', { message: 'Connection to the agent was lost.', code: error.name }));
   }
   stopRetries();
-  if (stopWatching) await stopWatching();
   // A call the agent will not retry (a 403 for a model the gateway no longer allows) ends the turn with only a generic notice in the
   // chat. The log has the reason; say it.
   if (run.usageInput == null) {
@@ -668,12 +639,6 @@ async function apiRoute(req, res, url, session) {
   const agent = getAgent(agentName);
   const json = { 'Content-Type': 'application/json' };
 
-  // The real model behind a routed gateway for one conversation (xellter's /v1/session and the like).
-  if (section === 'models' && idOrRun === 'served' && !tail && method === 'GET') {
-    const sessionId = url.searchParams.get('session') ?? '';
-    if (!SESSION_ID_RE.test(sessionId)) throw new HttpError(400, 'Invalid session id.', 'bad_id');
-    return sendJson(res, 200, await getServedModel(agent, sessionId));
-  }
   if (section === 'models' && method === 'GET') return sendJson(res, 200, applyDefaultModel(agent.name, await getModels(agent)));
   if (section === 'models' && idOrRun && tail === 'hidden' && method === 'PUT') {
     if (!MODEL_RE.test(idOrRun)) throw new HttpError(400, 'Invalid model.', 'bad_model');
@@ -818,7 +783,7 @@ async function apiRoute(req, res, url, session) {
         const web_cost = estimateCost(session, priceOf(agent, session.model));
         const b = bindingOf(agent.name, idOrRun);
         const ext_binding = b ? { sessionRef: b.sessionRef, sessionName: b.sessionName } : null;
-        return sendJson(res, 200, { ...data, session: { ...session, web_run: runInfo(agent.name, idOrRun), web_settings: getSettings(agent.name, idOrRun), web_context: context, web_cost, web_models: getTrail(agent.name, idOrRun), ext_binding } });
+        return sendJson(res, 200, { ...data, session: { ...session, web_run: runInfo(agent.name, idOrRun), web_settings: getSettings(agent.name, idOrRun), web_context: context, web_cost, ext_binding } });
       }
       if (tail === 'rewind' && method === 'POST') {
         await webSession(agent, idOrRun);
@@ -850,7 +815,6 @@ async function apiRoute(req, res, url, session) {
           try { await remove(); } catch (retry) { throw retry.code === 'session_active_turn' ? busy : retry; }
         }
         forgetSettings(agent.name, idOrRun);
-        forgetTrail(agent.name, idOrRun);
         return sendJson(res, 200, { ok: true });
       }
     }

@@ -12,7 +12,7 @@ import { hydrateOpenUI } from './markdown.js';
 import { afterPaint } from './paint.js';
 import { groupTurns, turnNodes } from './turns.js';
 import { scrollToEnd, threadScroller } from './scroll.js';
-import { resetNewChatSettings, effectiveModelId, seedSettings, seedContext, findModel, noteLiveSeed, loadServedModel } from './models.js';
+import { resetNewChatSettings, effectiveModelId, seedSettings, seedContext, findModel, noteLiveSeed } from './models.js';
 import { sessionTitle } from './session-row.js';
 import { currentAgent } from './agents.js';
 import { agentLabel, fmtCompact, fmtDateTime } from './format.js';
@@ -139,7 +139,7 @@ async function refreshLiveContext() {
     if (id !== state.sessionId || !liveRun(state.agent, id)) return;
     seedContext(state.agent, session);
     if (session.web_context && !session.web_context.approx) noteLiveSeed(sessionKey(state.agent, id));
-    if (state.session) state.session = { ...state.session, web_cost: session.web_cost, input_tokens: session.input_tokens, output_tokens: session.output_tokens, api_call_count: session.api_call_count, web_models: session.web_models };
+    if (state.session) state.session = { ...state.session, web_cost: session.web_cost, input_tokens: session.input_tokens, output_tokens: session.output_tokens, api_call_count: session.api_call_count };
     emit('context:changed');
   } catch {
     // The meter keeps its last value; the next step tries again.
@@ -240,7 +240,7 @@ function renderThread() {
   const live = nodesOf(visibleKey());
   const nodes = [];
   if (hasOlder) nodes.push(olderButton());
-  for (const turn of groupTurns(visible)) nodes.push(...turnNodes(turn, state.session?.web_models));
+  for (const turn of groupTurns(visible)) nodes.push(...turnNodes(turn));
   if (nodes.length === 0 && live.length === 0) nodes.push(statusBlock({ kind: 'empty', text: t('chat.empty') }));
   listEl.replaceChildren(...nodes, ...live);
   // A stored reply can carry a visual block: it can only be mounted once the thread is in the document.
@@ -291,12 +291,6 @@ export async function settleRun(sessionId, sinceSeconds) {
         continue;
       }
       if (turnSaved && answered) {
-        // The stored turn replaces the live reply: bring the gateway's model trail up to date first, or the footer loses its models.
-        try {
-          const { session } = await api(base);
-          if (token !== loadId || id !== state.sessionId) return false;
-          if (state.session) state.session = { ...state.session, web_models: session.web_models };
-        } catch { /* the footer then waits for the next load */ }
         cutoff = null;
         dropLive(visibleKey());
         renderThread();
@@ -344,8 +338,6 @@ export async function loadSession(id) {
     state.session = session;
     seedSettings(state.agent, session);
     seedContext(state.agent, session);
-    // A routed gateway pins one model per conversation: reopening a chat asks which one (a reload keeps the name).
-    loadServedModel(id);
     store = page.data;
     hasOlder = hasMore(page);
     // A chat that ended in a long run of tool calls has no words in its newest messages: read further back (up to

@@ -21,7 +21,6 @@ const queued = []; // screen changes that came in meanwhile
 
 const overlayOpen = () => Boolean(
   document.querySelector('.dlg, .lightbox, .fh-viewer')
-  || document.body.classList.contains('inspector-open')
   || (phone.matches && document.body.classList.contains('sidebar-open')));
 
 function begin() {

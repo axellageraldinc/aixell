@@ -1,5 +1,5 @@
-// Model picker: search, model list, effort, speed and reset. Mounted in the composer popover and in
-// the Inspector's Model tab; each mount subscribes to state changes and detaches on destroy.
+// Model picker: search, model list, effort, speed and reset. Mounted in the composer popover; subscribes to
+// state changes and detaches on destroy.
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { state, on } from './state.js';
@@ -9,7 +9,7 @@ import { segmented } from './segmented.js';
 import { bindListNav } from './popover.js';
 import { api, agentPath } from './api.js';
 import { notify } from './ui.js';
-import { loadModels, modelsStatus, findModel, currentSettings, effectiveModelId, effectiveProviderId, updateSettings, resetSettings, visualizeOn, setVisualize, servedModelId } from './models.js';
+import { loadModels, modelsStatus, findModel, currentSettings, effectiveModelId, effectiveProviderId, updateSettings, resetSettings, visualizeOn, setVisualize } from './models.js';
 import { t } from './i18n.js';
 
 const usd = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
@@ -76,12 +76,12 @@ function optionRow(m, onToggleHidden) {
     h(
       'span',
       { className: 'mo-top' },
-      h('span', { className: 'mo-name' }, m.routed ? (m.id.toLowerCase() === 'auto' ? 'Auto' : t('model.auto.name', { route: m.id })) : m.id),
+      h('span', { className: 'mo-name' }, m.id),
       m.reasoning ? h('span', { className: 'badge badge-sm badge-soft badge-primary tag', title: t('model.reasoning.hint') }, t('model.reasoning.label')) : null,
       h('span', { className: 'mo-check' }, icon('check')),
     ),
-    h('span', { className: 'mo-meta' }, m.routed ? t('model.auto.meta') : metaLine(m)),
-    m.routed ? null : modalityLine(m),
+    h('span', { className: 'mo-meta' }, metaLine(m)),
+    modalityLine(m),
   );
   const toggle = h(
     'button',
@@ -96,11 +96,11 @@ function optionRow(m, onToggleHidden) {
     },
     icon(m.hidden ? 'eye' : 'eye-off', 14),
   );
-  return h('div', { className: m.hidden ? 'model-row is-hidden-model' : 'model-row', 'data-model': m.id, 'data-provider': m.provider ?? '' }, option, m.routed ? null : toggle);
+  return h('div', { className: m.hidden ? 'model-row is-hidden-model' : 'model-row', 'data-model': m.id, 'data-provider': m.provider ?? '' }, option, toggle);
 }
 
 export function mountPicker(container) {
-  const unsubscribe = [on('models:changed', build), on('models:served', build), on('settings:changed', sync), on('session:changed', sync)];
+  const unsubscribe = [on('models:changed', build), on('settings:changed', sync), on('session:changed', sync)];
   let rows = [];
   let showHidden = false;
   let effort = null;
@@ -115,27 +115,6 @@ export function mountPicker(container) {
     if (status === 'error') return container.replaceChildren(statusBlock({ kind: 'error', text: errorMessage, onRetry: loadModels }));
 
     const { models = [], effortLevels = [], serviceTiers = [] } = state.models;
-    // A routed agent (one whose provider resolves the real model per request, e.g. xellter) has no model to pick:
-    // the list is the provider's own catalogue, not something the app may choose from. Show the routing note only.
-    const routed = state.models?.routed === true;
-    if (routed) {
-      effort = null; tier = null;
-      visualize = switchControl({
-        label: t('model.visuals.title'),
-        hint: t('model.visuals.hint'),
-        onChange: (on) => setVisualize(on),
-      });
-      reset = h('button', { type: 'button', className: 'btn btn-sm btn-ghost', onClick: resetSettings }, t('model.reset'));
-      // The gateway's own answer about this conversation; absent until its first request, and never guessed.
-      const served = servedModelId();
-      container.replaceChildren(...[
-        h('p', { className: 'model-note', 'data-testid': 'model-routed' }, t('model.routed.note')),
-        served ? h('p', { className: 'model-note', 'data-testid': 'model-served' }, t('model.routed.served', { model: served })) : null,
-        h('div', { className: 'picker-opts' }, visualize.el, reset),
-      ].filter(Boolean));
-      sync();
-      return;
-    }
     const search = h('input', {
       type: 'search',
       className: 'input input-sm w-full',
@@ -226,7 +205,7 @@ export function mountPicker(container) {
     const hasExact = rows.some((row) => row.dataset.model === selected && sameProvider(row));
     for (const row of rows) row.firstElementChild.setAttribute('aria-selected', String(row.dataset.model === selected && (sameProvider(row) || !hasExact)));
     const picked = findModel(selected, selectedProvider);
-    effort?.set(s.reasoningEffort ?? state.models.defaultEffort ?? '', !(picked?.reasoning || picked?.routed));
+    effort?.set(s.reasoningEffort ?? state.models.defaultEffort ?? '', !picked?.reasoning);
     tier?.set(s.serviceTier ?? state.models.serviceTiers?.[0] ?? 'default');
     visualize?.set(visualizeOn());
     if (reset) reset.disabled = Object.keys(s).length === 0;

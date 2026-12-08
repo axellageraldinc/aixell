@@ -100,7 +100,6 @@ export default {
   'chat.reconnecting': 'Connection lost, reconnecting…',
   'chat.reloadHistory': 'Reload history',
   'chat.reply.duration': 'Replied in {duration}',
-  'chat.reply.models': '{count} models',
   'chat.starter.explain.text': 'Explain in simple terms: ',
   'chat.starter.explain.title': 'Explain',
   'chat.starter.summarise.text': 'Summarise this text:\n\n',
@@ -425,9 +424,6 @@ export default {
   'feed.x.today': 'Today: {n}/{cap} searches · {cost}',
   'feed.x.watched': 'Watching {n} X account(s) (checked twice a day, shared with the daily cap).',
 
-  // inspector
-  'inspector.title': 'Chat info',
-
   // knowledge
   'knowledge.facts.count': '{n} of {total} facts. What the agent remembers about you and its environment.',
   'knowledge.facts.edit': 'Edit fact',
@@ -491,10 +487,6 @@ export default {
   'model.reasoning.hint': 'Supports reasoning effort',
   'model.reasoning.label': 'Reasoning',
   'model.reset': 'Reset to agent default',
-  'model.routed.note': 'This agent is routed by the gateway: it picks the real model for every request, so there is nothing to choose here.',
-  'model.auto.name': 'Auto ({route})',
-  'model.auto.meta': 'The gateway picks the real model for every request.',
-  'model.routed.served': 'Serving this chat now: {model}.',
   'model.search.label': 'Search models',
   'model.search.placeholder': 'Search models',
   'model.speed.hint': 'Priority: served first (faster, usually more expensive).',
@@ -705,23 +697,10 @@ export default {
   'templates.title': 'Prompt templates',
 
   // usage
-  'usage.context.average': '(average prompt per call)',
-  'usage.context.empty': 'Context usage appears after the first reply.',
-  'usage.context.label': 'Context used',
-  'usage.context.unknownSize': '{used} tokens (context size unknown)',
   'usage.provider.budget': '{used} of {budget}',
   'usage.quota.banner': '{label} quota {pct}% used{money}.{reset}',
   'usage.quota.dismiss': 'Hide quota warning',
   'usage.reset': 'Resets {time}.',
-  'usage.session.apiCalls': 'API calls',
-  'usage.session.cacheRead': 'Cache read',
-  'usage.session.cost': 'Estimated cost',
-  'usage.session.empty': 'No usage yet.',
-  'usage.session.id': 'Chat ID',
-  'usage.session.input': 'Input tokens',
-  'usage.session.output': 'Output tokens',
-  'usage.session.reasoning': 'Reasoning tokens',
-  'usage.session.title': 'This chat',
 
   // voice
   'voice.busy': 'Wait for the current reply to finish.',

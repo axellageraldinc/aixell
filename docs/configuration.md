@@ -144,21 +144,11 @@ for short phrases:
 }
 ```
 
-A `models` capability may add `routed: true` when the endpoint is a gateway that picks the real model per request (a
-preset in, a model out): the composer then shows the route instead of a model list. Such a gateway can also answer which
-model a conversation is on; declare where with `servedModelPath` (a path under `baseUrl` that accepts `?session=<id>` and
-answers `{model, models}`) and the composer names it beside the route:
-
-```json
-{ "capabilities": { "models": { "provider": "gateway", "routed": true, "servedModelPath": "/session" } } }
-```
-
-**Several model sources.** To choose models from more than one provider in the chat picker (a routed gateway next to
-OpenRouter, a local Ollama, a plain OpenAI-compatible API, ...), give `models` a list of `sources` instead:
+**Several model sources.** To choose models from more than one provider in the chat picker (OpenRouter, a local Ollama, a
+plain OpenAI-compatible API, ...), give `models` a list of `sources` instead:
 
 ```json
 { "capabilities": { "models": { "sources": [
-  { "provider": "gateway", "routed": true, "model": "auto", "label": "Auto" },
   { "provider": "openrouter", "hermesProvider": "openrouter", "allow": ["vendor/model-a", "vendor/model-b"] },
   { "provider": "local", "hermesProvider": "local-llm" },
   { "hermesProvider": "other", "models": ["model-x", "model-y"] }
@@ -171,7 +161,6 @@ OpenRouter, a local Ollama, a plain OpenAI-compatible API, ...), give `models` a
   agent profile's `config.yaml`). A pick sends it as `provider`. Defaults to `provider`. The chat's API key lives in
   Hermes; the app's own provider entry is only used to list models.
 - `allow`: only these ids are shown. Without it the usual per-provider hide list applies.
-- `routed`, `model`, `servedModelPath`: as above. A routed source is one "Auto" row, with `model` as the route name sent.
 - `label`: the heading of the group in the picker.
 
 With `sources` the server rejects a chat whose `{provider, model}` is not one of the listed entries. Pricing and usage

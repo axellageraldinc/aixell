@@ -47,8 +47,6 @@ function renderCost() {
 }
 
 export function initHeader() {
-  costChip.addEventListener('click', () => emit('inspector:toggle'));
-  meter.addEventListener('click', () => emit('inspector:toggle'));
   const shareButton = $('#topbar-share');
   shareButton.addEventListener('click', () => openShareDialog(state.session ?? state.sessions.find((x) => x.id === state.sessionId) ?? { id: state.sessionId }));
   const storyButton = $('#topbar-story');

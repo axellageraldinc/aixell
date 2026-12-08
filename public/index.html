@@ -57,13 +57,13 @@
       <header class="topbar">
         <button id="open-sidebar" type="button" class="ibtn open-sidebar" aria-label="Open chat list" aria-controls="sidebar" aria-expanded="false" data-ico="menu"></button>
         <h1 id="chat-title" class="chat-title" data-testid="chat-title">New chat</h1>
-        <button id="cost-chip" type="button" class="cost-chip" data-testid="cost-chip" title="Estimated cost of this chat: tokens × model list price" hidden>
+        <div id="cost-chip" class="cost-chip" data-testid="cost-chip" title="Estimated cost of this chat: tokens × model list price" hidden>
           <span id="cost-text"></span>
-        </button>
-        <button id="context-meter" type="button" class="context-meter" data-testid="context-meter" data-level="ok" title="Context usage">
+        </div>
+        <div id="context-meter" class="context-meter" data-testid="context-meter" data-level="ok" title="Context usage">
           <span id="context-text" class="meter-text">—</span>
           <span class="meter-track"><span id="context-fill" class="meter-fill"></span></span>
-        </button>
+        </div>
         <button id="topbar-story" type="button" class="ibtn" data-testid="topbar-story" aria-label="Share as story" title="Share as story" data-ico="story" hidden></button>
         <button id="topbar-share" type="button" class="ibtn" data-testid="topbar-share" aria-label="Share chat" title="Share chat" data-ico="external-link" hidden></button>
         <button id="topbar-new" type="button" class="ibtn" data-testid="topbar-new" aria-label="New chat" title="New chat" data-ico="square-pen"></button>
@@ -113,16 +113,6 @@
       <div id="new-extras" class="new-extras" hidden></div>
       <div class="drop-overlay" aria-hidden="true">Drop files here to attach</div>
     </main>
-
-    <aside id="inspector" class="inspector" data-testid="inspector" aria-label="Usage" aria-hidden="true">
-      <header class="inspector-head">
-        <h2>Chat info</h2>
-        <button id="inspector-close" type="button" class="ibtn" aria-label="Close chat info" data-ico="x"></button>
-      </header>
-      <div class="inspector-panel">
-        <div id="usage-session" data-testid="usage-session"></div>
-      </div>
-    </aside>
   </div>
 
   <div id="scrim" class="scrim"></div>

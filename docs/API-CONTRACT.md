@@ -67,7 +67,6 @@ Errors are always `{"error":{"message":string,"code":string}}` with the matching
 | `GET /api/me` | – | `200 {username,csrf,expiresAt}` · `401` |
 | `GET /api/agents` | – | `{agents:[{name,label,online,isDefault,provider,model}]}` |
 | `GET /api/agents/:a/models` | – | see below |
-| `GET /api/agents/:a/models/served` | `session` (chat id) | `{routed, model, models}`: the real model a routed gateway pinned for that chat |
 | `GET /api/agents/:a/sessions` | `source=web\|telegram\|all` (default web), `limit` (≤100), `offset` | `{data:[Session],has_more}` |
 | `POST /api/agents/:a/sessions` | `{title?}` | `{session:Session}` |
 | `GET /api/agents/:a/sessions/:id` | – | `{session:Session}` |
@@ -109,22 +108,9 @@ A `role:"tool"` message is shown as a collapsed tool card (name plus truncated o
 ```
 A `null` value means unknown: show "-". Never guess numbers.
 
-A **routed** catalogue (`capabilities.models.routed`, a gateway that picks the real model per request) answers
-`{ current, effortLevels:["none"], serviceTiers:["default"], routed:true, models:[{id: current.model, ...}] }`: there is
-nothing to choose, so the picker shows the route instead of a list.
-
-With `capabilities.models.sources` (several providers) the answer also has `sources:[{provider,label,routed}]`, and every model
-has `provider` (what a pick sends back), `source` (the group label) and, for a routed source's single entry, `routed:true`.
-`routed:true` at the top level is set only when every entry is routed. A source that fails to list is skipped. A chat whose
+With `capabilities.models.sources` (several providers) the answer also has `sources:[{provider,label}]`, and every model
+has `provider` (what a pick sends back) and `source` (the group label). A source that fails to list is skipped. A chat whose
 `{provider, model}` is not in the list is refused with `400 bad_model`.
-
-### `GET /api/agents/:a/models/served?session=<id>`
-Only a routed gateway that declares `servedModelPath` can answer it: the server asks the gateway which real model that
-conversation is on (the gateway's own session endpoint) and returns
-`{routed:true, model:"claude-sonnet", models:["claude-sonnet"]}`, or `{routed:true, model:null, models:[]}`
-before the conversation's first request (and when the gateway cannot say). A catalogue that is not routed returns
-`{routed:false, model:null, models:[]}` without calling anyone. `model` is the live pin; `models` lists the models that
-conversation has used. Show the name beside the route (`<route> - <model>`), never invent one.
 
 ### `POST /api/agents/:a/chat` (SSE)
 Body: `{sessionId?, text, attachments?:[uploadId], model?, provider?, reasoningEffort?, serviceTier?}`.

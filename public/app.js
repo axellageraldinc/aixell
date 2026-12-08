@@ -20,8 +20,6 @@ import { initBackNav } from './lib/back-nav.js';
 import { initComposer } from './lib/composer.js';
 import { initVoiceEntry } from './lib/voice-entry.js';
 import { initHeader } from './lib/header.js';
-import { initInspector } from './lib/inspector.js';
-import { initUsage } from './lib/usage.js';
 import { initQuotaBanner } from './lib/quota-banner.js';
 import { initRedo } from './lib/redo.js';
 import { registerWorker } from './lib/push.js';
@@ -68,7 +66,6 @@ function bindUserMenu() {
       anchor,
       [
         { label: t('knowledge.title'), testid: 'knowledge-open', action: openKnowledge },
-        { label: t('inspector.title'), testid: 'inspector-open', action: () => emit('inspector:toggle') },
         { label: t('settings.title'), testid: 'settings-open', action: () => openSettings({ signOutAll: () => signOut('/api/logout-all') }) },
         { separator: true },
         { label: t('account.signOut'), testid: 'sign-out', action: () => signOut('/api/logout') },
@@ -114,7 +111,6 @@ async function boot() {
   initComposer();
   initVoiceEntry();
   initHeader();
-  initInspector();
   initQuotaBanner();
   initRedo();
   registerWorker();
@@ -122,7 +118,6 @@ async function boot() {
   initExtensionBridge();
   initUpdateCheck();
   initDiag();
-  initUsage();
   bindUserMenu();
 
   on('agent:select', onAgentSelect);
