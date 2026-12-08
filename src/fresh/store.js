@@ -35,7 +35,7 @@ db.exec('DROP TABLE IF EXISTS topics; DROP TABLE IF EXISTS weights;');
 
 // Columns added after the first version (an old database gains them in place).
 const have = new Set(db.prepare('PRAGMA table_info(items)').all().map((c) => c.name));
-for (const [name, type] of [['rel', 'REAL'], ['seen_at', 'INTEGER'], ['kind', 'TEXT'], ['triaged', 'INTEGER NOT NULL DEFAULT 0'], ['writer', 'TEXT'], ['flag', 'TEXT'], ['ban', 'REAL'], ['thread', 'TEXT'], ['vote', 'INTEGER NOT NULL DEFAULT 0'], ['voted_at', 'INTEGER']]) {
+for (const [name, type] of [['rel', 'REAL'], ['seen_at', 'INTEGER'], ['kind', 'TEXT'], ['triaged', 'INTEGER NOT NULL DEFAULT 0'], ['writer', 'TEXT'], ['flag', 'TEXT'], ['ban', 'REAL'], ['thread', 'TEXT'], ['vote', 'INTEGER NOT NULL DEFAULT 0'], ['voted_at', 'INTEGER'], ['vote_reason', 'TEXT']]) {
   if (!have.has(name)) db.exec(`ALTER TABLE items ADD COLUMN ${name} ${type}`);
 }
 
@@ -123,7 +123,7 @@ export function page({ cat = '', saved = false, cursor = '', limit = 12 } = {}) 
     if (saved) { where.push('(saved_at < ? OR (saved_at = ? AND id < ?))'); args.push(Number(ts), Number(ts), id); }
     else { where.push('(published < ? OR (published = ? AND id < ?))'); args.push(Number(ts), Number(ts), id); }
   }
-  const rows = db.prepare(`SELECT id, url, title, title_local, summary, why, topics, source, cat, published, outlets, also, image, meta, llm, saved, saved_at, read_at, seen_at, flag, kind, vote FROM items WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...args, limit + 1);
+  const rows = db.prepare(`SELECT id, url, title, title_local, summary, why, topics, source, cat, published, outlets, also, image, meta, llm, saved, saved_at, read_at, seen_at, flag, kind, vote, vote_reason FROM items WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`).all(...args, limit + 1);
   const more = rows.length > limit;
   return { rows: rows.slice(0, limit), more };
 }
@@ -155,7 +155,7 @@ export const rankPool = (since, cat = '') => db.prepare(`SELECT id, cat, source,
 export const discoverPool = (since, cat = '', minRel = 0.55) => db.prepare(`SELECT id, cat, source, published, ready_at, score, rel, outlets, topics, seen_at, read_at, saved, meta, flag, kind, thread, vote FROM items WHERE status = 'ready' AND hidden = 0 AND coalesce(vote, 0) != -1 AND published > ? AND (kind = 'discover' OR coalesce(rel, 0) >= ?) ${cat ? 'AND cat = ?' : ''}`).all(...(cat ? [since, minRel, cat] : [since, minRel]));
 export function rowsByIds(ids) {
   if (!ids.length) return [];
-  const rows = db.prepare(`SELECT id, url, title, title_local, summary, why, topics, source, cat, published, outlets, also, image, meta, llm, saved, saved_at, read_at, seen_at, flag, kind, vote, hidden, status FROM items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
+  const rows = db.prepare(`SELECT id, url, title, title_local, summary, why, topics, source, cat, published, outlets, also, image, meta, llm, saved, saved_at, read_at, seen_at, flag, kind, vote, vote_reason, hidden, status FROM items WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids);
   const byId = new Map(rows.map((r) => [r.id, r]));
   return ids.map((id) => byId.get(id)).filter((r) => r && r.status === 'ready' && !r.hidden);
 }
@@ -173,18 +173,32 @@ export const signalCount = (since) => db.prepare('SELECT count(*) AS n FROM sign
 export const signalSeen = (id, kind, since) => Boolean(db.prepare('SELECT 1 FROM signals WHERE id = ? AND kind = ? AND at > ?').get(id, kind, since));
 export const signalTotals = (since) => db.prepare('SELECT kind, count(*) AS n FROM signals WHERE at > ? GROUP BY kind').all(since);
 
+const MAX_VOTE_REASON = 240;
+export function normalizeVoteReason(reason) {
+  if (typeof reason !== 'string') return '';
+  return reason.replace(/\s+/g, ' ').trim().slice(0, MAX_VOTE_REASON);
+}
+
 // Explicit thumbs up (1), thumbs down (-1), or cleared (0) feedback for daily preference learning.
-export function setVote(id, vote, now = Date.now()) {
+export function setVote(id, vote, now = Date.now(), reason = undefined) {
   const v = vote > 0 ? 1 : vote < 0 ? -1 : 0;
-  db.prepare('UPDATE items SET vote = ?, voted_at = ? WHERE id = ?').run(v, v ? now : null, id);
-  if (v) markSeen([id]);
+  if (!v) {
+    db.prepare('UPDATE items SET vote = 0, voted_at = NULL, vote_reason = NULL WHERE id = ?').run(id);
+    return 0;
+  }
+  const prev = db.prepare('SELECT vote, vote_reason FROM items WHERE id = ?').get(id);
+  const nextReason = reason !== undefined
+    ? (normalizeVoteReason(reason) || null)
+    : (prev && prev.vote === v ? (prev.vote_reason ?? null) : null);
+  db.prepare('UPDATE items SET vote = ?, voted_at = ?, vote_reason = ? WHERE id = ?').run(v, now, nextReason, id);
+  markSeen([id]);
   return v;
 }
 export const votedSince = (since = 0, limit = 100) => db.prepare(
-  'SELECT id, title, title_local, summary, topics, source, cat, vote, voted_at FROM items WHERE vote != 0 AND voted_at > ? ORDER BY voted_at ASC LIMIT ?',
+  'SELECT id, title, title_local, summary, topics, source, cat, vote, voted_at, vote_reason FROM items WHERE vote != 0 AND voted_at > ? ORDER BY voted_at ASC LIMIT ?',
 ).all(since, limit);
 export const recentVotes = (limit = 200) => db.prepare(
-  'SELECT id, title, title_local, summary, topics, source, cat, vote, voted_at FROM items WHERE vote != 0 ORDER BY voted_at DESC LIMIT ?',
+  'SELECT id, title, title_local, summary, topics, source, cat, vote, voted_at, vote_reason FROM items WHERE vote != 0 ORDER BY voted_at DESC LIMIT ?',
 ).all(limit);
 export const voteStats = () => {
   const r = db.prepare('SELECT sum(vote = 1) AS up, sum(vote = -1) AS down FROM items').get();

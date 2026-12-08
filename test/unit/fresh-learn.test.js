@@ -37,11 +37,15 @@ test('votes persist on items and appear in votedSince and voteStats', () => {
   const recent = store.votedSince(NOW);
   assert.deepEqual(recent.map((r) => [r.id, r.vote]), [[a, 1], [b, -1]]);
 
-  // Clearing a vote removes it from stats.
+  // Clearing a vote removes it from stats and clears its reason.
+  store.setVote(b, -1, NOW + 250, '  Too much   celebrity gossip  ');
+  assert.equal(store.getItem(b).vote_reason, 'Too much celebrity gossip');
   assert.equal(store.setVote(b, 0, NOW + 300), 0);
+  assert.equal(store.getItem(b).vote_reason, null);
   assert.deepEqual(store.voteStats(), { up: 1, down: 0 });
-  // Restore downvote for subsequent learning tests.
-  store.setVote(b, -1, NOW + 400);
+  // Restore downvote with a reason for subsequent learning tests.
+  store.setVote(b, -1, NOW + 400, 'Celebrity gossip is noise');
+  assert.equal(store.votedSince(NOW).find((r) => r.id === b)?.vote_reason, 'Celebrity gossip is noise');
 });
 
 test('parseLearnJson handles plain JSON and fenced responses, rejects malformed input', () => {
@@ -76,6 +80,8 @@ test('learnTaste runs continuously, updates taste-learned.md and PROFILE live, a
   assert.equal(calls[0].currentLearned, '');
   assert.equal(calls[0].liked.length, 1);
   assert.equal(calls[0].disliked.length, 1);
+  assert.equal(calls[0].liked[0].reason, undefined);
+  assert.equal(calls[0].disliked[0].reason, 'Celebrity gossip is noise');
   assert.match(taste.loadLearnedTaste({ dataDir }), /local LLM benchmarks/);
   assert.match(profile.PROFILE, /local LLM benchmarks/, 'PROFILE live binding updated in memory');
   assert.ok(fs.existsSync(taste.learnedTastePath(dataDir)));
@@ -85,14 +91,15 @@ test('learnTaste runs continuously, updates taste-learned.md and PROFILE live, a
   assert.equal(rSkip.skipped, true);
   assert.equal(calls.length, 1);
 
-  // New vote on day 2 feeds previous currentLearned into the LLM (continuous learning).
+  // New vote on day 2 feeds previous currentLearned and explicit reason into the LLM (continuous learning).
   const c = addStory(3, { source: 'good-src', title: 'Rust compiler optimization deep dive' });
-  store.setVote(c, 1, NOW + 3000);
+  store.setVote(c, 1, NOW + 3000, 'Love deep compiler internals');
   const r2 = await learn.learnTaste(null, { now: NOW + 4000, dataDir, chat: fakeChat });
   assert.equal(r2.ok, true);
   assert.equal(r2.skipped, false);
   assert.equal(calls.length, 2);
   assert.match(calls[1].currentLearned, /local LLM benchmarks/);
+  assert.equal(calls[1].liked[0].reason, 'Love deep compiler internals');
   assert.match(profile.PROFILE, /Rust compilers/);
 });
 

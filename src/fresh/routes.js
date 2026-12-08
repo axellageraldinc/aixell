@@ -156,8 +156,8 @@ export async function freshRoute(req, res, url) {
       return sendJson(res, 200, out);
     }
     if (b === 'vote' && method === 'POST') {
-      const body = await readJson(req, 1024);
-      const out = voteOn(a, body.vote);
+      const body = await readJson(req, 2048);
+      const out = voteOn(a, body.vote, body.reason);
       if (!out) throw new HttpError(400, 'Invalid vote, or the item does not exist.', 'bad_vote');
       return sendJson(res, 200, out);
     }

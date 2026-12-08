@@ -44,11 +44,45 @@ for (const [name, viewport] of Object.entries(VIEWPORTS)) {
         assert.deepEqual(layout, { hasUp: true, hasDown: true, pageOverflow: false, footerOverflow: false }, `clean layout in ${theme}`);
       }
 
-      // Click thumbs up, then thumbs down, then verify persistence across reload.
+      // Click thumbs up, verify optional reason popover fits in viewport and saves reason.
       await page.click('.fr-card [data-act="vote-up"]');
       await page.waitFor("document.querySelector('.fr-card [data-act=\"vote-up\"]').getAttribute('aria-pressed') === 'true'", { what: 'thumbs up active' });
+      await page.waitFor("Boolean(document.querySelector('[data-testid=\"vote-reason-pop\"]:not([hidden])'))", { what: 'reason popover visible' });
+
+      for (const theme of ['light', 'dark']) {
+        await page.ev(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        const popLayout = await page.ev(`(() => {
+          const pop = document.querySelector('[data-testid="vote-reason-pop"]');
+          const r = pop.getBoundingClientRect();
+          return {
+            inViewX: r.left >= 0 && r.right <= window.innerWidth + 1,
+            inViewY: r.top >= 0 && r.bottom <= window.innerHeight + 1,
+            pageOverflow: document.documentElement.scrollWidth > window.innerWidth + 1,
+          };
+        })()`);
+        assert.deepEqual(popLayout, { inViewX: true, inViewY: true, pageOverflow: false }, `popover fits in ${theme}`);
+      }
+
+      const cardId = await page.ev("document.querySelector('.fr-card').dataset.id");
+      await page.ev(`(() => {
+        const input = document.querySelector('[data-testid="vote-reason-input"]');
+        input.value = 'More benchmarks like this';
+        document.querySelector('[data-testid="vote-reason-save"]').click();
+      })()`);
+      await page.waitFor("Boolean(document.querySelector('[data-testid=\"vote-reason-pop\"][hidden]'))", { what: 'reason popover closed after save' });
+      const savedReason = await page.ev(`(async () => {
+        const r = await fetch('/api/fresh?mode=latest&limit=10');
+        const d = await r.json();
+        return d.items.find((i) => i.id === ${JSON.stringify(cardId)})?.voteReason ?? '';
+      })()`);
+      assert.equal(savedReason, 'More benchmarks like this');
+
+      // Click thumbs down, dismiss with Skip, verify thumbs down active and popover closed.
       await page.click('.fr-card [data-act="vote-down"]');
       await page.waitFor("document.querySelector('.fr-card [data-act=\"vote-down\"]').getAttribute('aria-pressed') === 'true' && document.querySelector('.fr-card [data-act=\"vote-up\"]').getAttribute('aria-pressed') === 'false'", { what: 'thumbs down active' });
+      await page.waitFor("Boolean(document.querySelector('[data-testid=\"vote-reason-pop\"]:not([hidden])'))", { what: 'reason popover visible for thumbs down' });
+      await page.click('[data-testid="vote-reason-skip"]');
+      await page.waitFor("Boolean(document.querySelector('[data-testid=\"vote-reason-pop\"][hidden]'))", { what: 'reason popover closed after skip' });
     });
   });
 }

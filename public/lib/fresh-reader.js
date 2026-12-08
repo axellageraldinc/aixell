@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { notify } from './ui.js';
 import { agoShort } from './fresh-feed.js';
 import { signal } from './fresh-signals.js';
+import { openVoteReason, closeVoteReason } from './vote-reason.js';
 import { t } from './i18n.js';
 import { state } from './state.js';
 import { agentLabel } from './format.js';
@@ -51,6 +52,7 @@ export function openReader({ id, item, ask, onSave, onVote }) {
   }, { passive: true });
 
   const shut = () => {
+    closeVoteReason(false);
     tick();
     document.removeEventListener('visibilitychange', onVis);
     if (shown >= 1500) signal(id, 'dwell', shown);
@@ -70,18 +72,36 @@ export function openReader({ id, item, ask, onSave, onVote }) {
     down.setAttribute('aria-label', v === -1 ? t('feed.card.undislike') : t('feed.card.dislike'));
   };
   let curVote = item.vote ?? 0;
-  const doVote = async (dir) => {
+  let curReason = item.voteReason ?? '';
+  const doVote = async (dir, btn) => {
     const prev = curVote;
+    const prevReason = curReason;
     const next = prev === dir ? 0 : dir;
     curVote = next;
+    curReason = next === 0 || next !== prev ? '' : prevReason;
     paintVote(next);
-    onVote?.(next);
+    onVote?.(next, curReason);
     notify(next === 1 ? t('feed.card.liked') : next === -1 ? t('feed.card.disliked') : t('feed.card.voteCleared'));
+    if (next === 0) closeVoteReason(false);
+    else openVoteReason(btn, {
+      vote: next,
+      reason: curReason,
+      onSave: async (reason) => {
+        try {
+          const out = await api(`/api/fresh/${id}/vote`, { method: 'POST', body: { vote: next, reason } });
+          curReason = out?.reason ?? reason;
+          onVote?.(curVote, curReason);
+          notify(t('feed.vote.reasonSaved'));
+        } catch {
+          notify(t('feed.card.voteFailed'));
+        }
+      },
+    });
     try { await api(`/api/fresh/${id}/vote`, { method: 'POST', body: { vote: next } }); }
-    catch { curVote = prev; paintVote(prev); onVote?.(prev); notify(t('feed.card.voteFailed')); }
+    catch { curVote = prev; curReason = prevReason; paintVote(prev); onVote?.(prev, prevReason); closeVoteReason(false); notify(t('feed.card.voteFailed')); }
   };
-  up.addEventListener('click', () => doVote(1));
-  down.addEventListener('click', () => doVote(-1));
+  up.addEventListener('click', () => doVote(1, up));
+  down.addEventListener('click', () => doVote(-1, down));
   save.addEventListener('click', async () => {
     const next = save.getAttribute('aria-pressed') !== 'true';
     save.setAttribute('aria-pressed', String(next));

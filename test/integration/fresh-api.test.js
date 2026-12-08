@@ -273,12 +273,23 @@ test('vote and taste endpoints: rate stories, edit and reset learned preferences
   const [first, second] = items;
 
   assert.equal((await me.post(`/api/fresh/${first.id}/vote`, { vote: 99 })).status, 400);
+  assert.equal((await me.post(`/api/fresh/${first.id}/vote`, { vote: 1, reason: 123 })).status, 400);
   assert.equal((await me.post(`/api/fresh/${first.id}/vote`, { vote: 1 })).data.vote, 1);
-  assert.equal((await me.post(`/api/fresh/${second.id}/vote`, { vote: -1 })).data.vote, -1);
+  const withReason = await me.post(`/api/fresh/${first.id}/vote`, { vote: 1, reason: '  Great   benchmarks  ' });
+  assert.equal(withReason.status, 200);
+  assert.equal(withReason.data.reason, 'Great benchmarks');
+  assert.equal((await me.post(`/api/fresh/${second.id}/vote`, { vote: -1, reason: 'Too shallow' })).data.reason, 'Too shallow');
 
   const after = (await walk('mode=latest&limit=10')).items;
   assert.equal(after.find((i) => i.id === first.id)?.vote, 1);
+  assert.equal(after.find((i) => i.id === first.id)?.voteReason, 'Great benchmarks');
   assert.equal(after.find((i) => i.id === second.id)?.vote, -1);
+  assert.equal(after.find((i) => i.id === second.id)?.voteReason, 'Too shallow');
+
+  // Switching vote direction without a new reason clears the previous reason.
+  assert.equal((await me.post(`/api/fresh/${second.id}/vote`, { vote: 1 })).data.reason, '');
+  // Restore downvote for stats assertion below.
+  assert.equal((await me.post(`/api/fresh/${second.id}/vote`, { vote: -1 })).data.vote, -1);
 
   const tasteBefore = await me.get('/api/fresh/taste');
   assert.equal(tasteBefore.status, 200);

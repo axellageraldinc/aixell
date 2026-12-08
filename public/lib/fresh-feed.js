@@ -8,6 +8,7 @@ import { openMenu } from './menu.js';
 import { notify } from './ui.js';
 import { copyText, copyWithFeedback } from './clipboard.js';
 import { signal, createSeenTracker } from './fresh-signals.js';
+import { openVoteReason, closeVoteReason } from './vote-reason.js';
 import { t } from './i18n.js';
 import { fmtAgo, fmtCompact, agentLabel } from './format.js';
 import { state } from './state.js';
@@ -100,9 +101,9 @@ export function createFresh({ scroller, ask }) {
       ], t('feed.card.actions'));
     });
     const upBtn = h('button', { type: 'button', className: 'fr-act fr-vote-up', 'aria-pressed': String(item.vote === 1), 'aria-label': item.vote === 1 ? t('feed.card.unlike') : t('feed.card.like'), title: t('feed.card.like'), 'data-act': 'vote-up', 'data-testid': 'fresh-vote-up' }, icon('thumbs-up', 18));
-    upBtn.addEventListener('click', () => toggleVote(item, 1));
+    upBtn.addEventListener('click', () => toggleVote(item, 1, upBtn));
     const downBtn = h('button', { type: 'button', className: 'fr-act fr-vote-down', 'aria-pressed': String(item.vote === -1), 'aria-label': item.vote === -1 ? t('feed.card.undislike') : t('feed.card.dislike'), title: t('feed.card.dislike'), 'data-act': 'vote-down', 'data-testid': 'fresh-vote-down' }, icon('thumbs-down', 18));
-    downBtn.addEventListener('click', () => toggleVote(item, -1));
+    downBtn.addEventListener('click', () => toggleVote(item, -1, downBtn));
     const saveBtn = h('button', { type: 'button', className: 'fr-act', 'aria-pressed': String(item.saved), 'aria-label': item.saved ? t('feed.card.unsave') : t('feed.card.save'), title: t('feed.card.save'), 'data-act': 'save' }, icon('bookmark', 20));
     saveBtn.addEventListener('click', () => toggleSave(item, saveBtn));
     const askBtn = h('button', { type: 'button', className: 'btn btn-sm btn-primary fr-ask', 'data-act': 'ask', 'data-testid': 'fresh-ask' }, icon('message-circle', 16), t('feed.reader.ask', { agent: agentLabel(state.agent) }));
@@ -170,7 +171,7 @@ export function createFresh({ scroller, ask }) {
   function open(item) {
     markRead(item, list.querySelector(`[data-id="${item.id}"]`));
     signal(item.id, 'open');
-    import('./fresh-reader.js').then(({ openReader }) => openReader({ id: item.id, item, ask, onSave: (saved) => { item.saved = saved; syncSave(item); }, onVote: (vote) => { item.vote = vote; syncVote(item); } }));
+    import('./fresh-reader.js').then(({ openReader }) => openReader({ id: item.id, item, ask, onSave: (saved) => { item.saved = saved; syncSave(item); }, onVote: (vote, reason = '') => { item.vote = vote; item.voteReason = reason; syncVote(item); } }));
   }
   function syncVote(item) {
     const cardEl = list.querySelector(`[data-id="${item.id}"]`);
@@ -179,14 +180,30 @@ export function createFresh({ scroller, ask }) {
     if (up) { up.setAttribute('aria-pressed', String(item.vote === 1)); up.setAttribute('aria-label', item.vote === 1 ? t('feed.card.unlike') : t('feed.card.like')); }
     if (down) { down.setAttribute('aria-pressed', String(item.vote === -1)); down.setAttribute('aria-label', item.vote === -1 ? t('feed.card.undislike') : t('feed.card.dislike')); }
   }
-  async function toggleVote(item, dir) {
+  async function toggleVote(item, dir, btn) {
     const prev = item.vote ?? 0;
+    const prevReason = item.voteReason ?? '';
     const next = prev === dir ? 0 : dir;
     item.vote = next;
+    item.voteReason = next === 0 || next !== prev ? '' : prevReason;
     syncVote(item);
     notify(next === 1 ? t('feed.card.liked') : next === -1 ? t('feed.card.disliked') : t('feed.card.voteCleared'));
+    if (next === 0) closeVoteReason(false);
+    else openVoteReason(btn, {
+      vote: next,
+      reason: item.voteReason,
+      onSave: async (reason) => {
+        try {
+          const out = await api(`/api/fresh/${item.id}/vote`, { method: 'POST', body: { vote: next, reason } });
+          item.voteReason = out?.reason ?? reason;
+          notify(t('feed.vote.reasonSaved'));
+        } catch {
+          notify(t('feed.card.voteFailed'));
+        }
+      },
+    });
     try { await api(`/api/fresh/${item.id}/vote`, { method: 'POST', body: { vote: next } }); }
-    catch { item.vote = prev; syncVote(item); notify(t('feed.card.voteFailed')); }
+    catch { item.vote = prev; item.voteReason = prevReason; syncVote(item); closeVoteReason(false); notify(t('feed.card.voteFailed')); }
   }
   function syncSave(item) {
     const btn = list.querySelector(`[data-id="${item.id}"] [data-act="save"]`);

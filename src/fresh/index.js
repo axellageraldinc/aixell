@@ -847,7 +847,7 @@ function present(row, { mode = '' } = {}) {
     id: row.id, url: row.url, title: row.title_local || row.title, original: row.title, summary: row.summary ?? '', why: row.why ?? '',
     topics: row.topics ? JSON.parse(row.topics) : [], source: row.source, sourceName: nameOf(row.source, meta), cat: row.cat, catLabel: CATEGORIES[row.cat] ?? '',
     ts: row.published, outlets: row.outlets, also: also.map((s) => nameOf(s, null)).slice(0, 5), image: row.image ? `/api/fresh/img/${row.id}` : '',
-    lang: meta.lang ?? '', saved: Boolean(row.saved), read: Boolean(row.read_at), vote: row.vote ?? 0, points: meta.points ?? 0, translated: Boolean(row.llm),
+    lang: meta.lang ?? '', saved: Boolean(row.saved), read: Boolean(row.read_at), vote: row.vote ?? 0, voteReason: row.vote_reason ?? '', points: meta.points ?? 0, translated: Boolean(row.llm),
     seen: Boolean(row.seen_at), alert: row.flag === 'stack', kind: row.kind ?? '', discover, buzz: [...new Set(also.filter((s) => s === 'x' || s === 'bluesky' || ((s === 'hn' || s === 'localllama') && s !== row.source)).map((s) => BUZZ[s]))],
     gh: meta.gh ? { repo: meta.gh.repo, stars: meta.gh.stars, d24: meta.gh.d24 ?? 0, d7: meta.gh.d7 ?? 0, today: meta.gh.today ?? 0, lang: meta.gh.lang ?? '', license: meta.gh.license ?? '', coba: meta.gh.coba ?? '' } : null,
   };
@@ -899,12 +899,14 @@ export const freshStatus = () => ({
   x: xStatusView(), scheduler: scheduler.list(), taste: tasteInfo(), bluesky: sourceStatus('bluesky'), steam: sourceStatus('steam'), github: sourceStatus('github'),
 });
 
-export function voteOn(id, vote) {
+export function voteOn(id, vote, reason = undefined) {
   if (!store.getItem(id)) return null;
   const n = Number(vote);
   if (![1, 0, -1].includes(n)) return null;
-  const saved = store.setVote(id, n);
-  return { ok: true, vote: saved };
+  if (reason !== undefined && reason !== null && typeof reason !== 'string') return null;
+  const saved = store.setVote(id, n, Date.now(), reason === null ? '' : reason);
+  const row = store.getItem(id);
+  return { ok: true, vote: saved, reason: row?.vote_reason ?? '' };
 }
 
 const nextTasteRun = () => scheduler.list().find((j) => j.id === 'taste:learn')?.nextDue ?? null;

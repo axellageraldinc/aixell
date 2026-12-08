@@ -95,13 +95,15 @@ export function preferenceAdjustment(row, vec = null, prefs = loadPrefs()) {
 function summarizeItem(row) {
   let topics = [];
   try { topics = JSON.parse(row.topics ?? '[]'); } catch { topics = []; }
-  return {
+  const out = {
     title: row.title_local || row.title,
     summary: (row.summary ?? '').slice(0, 200),
     topics: Array.isArray(topics) ? topics.slice(0, 6) : [],
     cat: row.cat,
     source: row.source,
   };
+  if (row.vote_reason) out.reason = String(row.vote_reason).slice(0, 240);
+  return out;
 }
 
 export function parseLearnJson(raw) {
