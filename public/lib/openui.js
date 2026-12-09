@@ -8,6 +8,7 @@
 import { h } from './dom.js';
 import { state } from './state.js';
 import { t } from './i18n.js';
+import { repairOpenUI } from './openui-static.js';
 
 const BASE = '/vendor/openui';
 const VERSION = '0.2.1';
@@ -108,7 +109,7 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
     }
     root.render(
       React.createElement(Renderer, {
-        response: code,
+        response: pending ? code : repairOpenUI(code),
         library: openuiChatLibrary,
         // A button with @ToAssistant sends its text as the next message; @OpenUrl opens a tab. Both are user
         // gestures, so no confirmation is needed, and the URL is checked before it is opened.
@@ -140,9 +141,12 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
     // New text for the same block while the reply streams in.
     update(next, { streaming = false } = {}) {
       const text = String(next ?? '').trim();
+      const finished = pending && !streaming;
       pending = streaming;
-      if (disposed || text === code) {
-        if (!streaming) scheduleCheck();
+      if (disposed) return;
+      if (text === code) {
+        if (finished && repairOpenUI(code) !== code) render();
+        else if (!streaming) scheduleCheck();
         return;
       }
       code = text;

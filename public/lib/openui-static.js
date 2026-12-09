@@ -49,23 +49,26 @@ export function parseProgram(source) {
   };
   const expr = () => {
     skip();
+    const start = i;
     const ch = source[i];
-    if (ch === '"' || ch === "'") return { s: string() };
-    if (ch === '[') { i += 1; return { a: list(']', expr) }; }
+    if (ch === '"' || ch === "'") return { s: string(), start, end: i };
+    if (ch === '[') { i += 1; const a = list(']', expr); return { a, start, end: i }; }
     if (ch === '{') {
       i += 1;
-      return { o: list('}', () => { skip(); const key = match(IDENT) ?? (source[i] === '"' ? string() : fail('object key')); expect(':'); return [key, expr()]; }) };
+      const o = list('}', () => { skip(); const key = match(IDENT) ?? (source[i] === '"' ? string() : fail('object key')); expect(':'); return [key, expr()]; });
+      return { o, start, end: i };
     }
     const number = match(NUMBER);
-    if (number !== null) return { n: Number(number) };
+    if (number !== null) return { n: Number(number), start, end: i };
     const at = source[i] === '@' ? (i += 1, '@') : '';
     const name = match(IDENT);
     if (!name) fail('unexpected token');
+    const nameEnd = i;
     skip();
-    if (source[i] === '(') { i += 1; return { c: at + name, args: list(')', expr) }; }
-    if (name === 'true' || name === 'false') return { b: name === 'true' };
-    if (name === 'null') return { z: true };
-    return { r: name };
+    if (source[i] === '(') { i += 1; const args = list(')', expr); return { c: at + name, args, start, end: i }; }
+    if (name === 'true' || name === 'false') return { b: name === 'true', start, end: nameEnd };
+    if (name === 'null') return { z: true, start, end: nameEnd };
+    return { r: name, start, end: nameEnd };
   };
 
   const defs = new Map();
@@ -82,11 +85,69 @@ export function parseProgram(source) {
   return { defs, root: defs.has('root') ? 'root' : first };
 }
 
+// Direct children allowed inside a root Card (mirrors src/openui-prompt.js). Only orphaned definitions of these
+// components are spliced back into root = Card([...]) — helper nodes like Col, Series, ListItem, or row objects are not.
+const CARD_CHILDREN = new Set([
+  'TextContent', 'MarkDownRenderer', 'CardHeader', 'InlineHeader', 'Callout', 'TextCallout', 'CodeBlock', 'Separator',
+  'BarChart', 'HorizontalBarChart', 'LineChart', 'AreaChart', 'RadarChart', 'PieChart', 'RadialChart', 'SingleStackedBarChart', 'ScatterChart',
+  'Table', 'TagBlock', 'Steps', 'EntityList', 'ListBlock',
+  'SnippetCardBlock', 'OverviewCardBlock', 'ContextCardBlock', 'CompositeCardBlock',
+  'SectionBlock', 'Tabs', 'Accordion', 'Carousel', 'Stack', 'Row', 'Container',
+  'Buttons', 'IconButton', 'FollowUpBlock',
+]);
+
+function collectRefs(node, out) {
+  if (!node) return;
+  if (node.r !== undefined) { out.add(node.r); return; }
+  if (node.a) { for (const item of node.a) collectRefs(item, out); return; }
+  if (node.o) { for (const [, val] of node.o) collectRefs(val, out); return; }
+  if (node.args) { for (const arg of node.args) collectRefs(arg, out); }
+}
+
+// Re-attaches orphaned top-level Card-child definitions to `root = Card([...])` in statement order.
+// Models write `root = Card([...])` first and sometimes omit variables they define later (e.g. TagBlocks right after
+// InlineHeaders); both the live renderer and the static share converter would otherwise drop them silently.
+export function repairOpenUI(source) {
+  const text = String(source ?? '');
+  let parsed;
+  try { parsed = parseProgram(text); } catch { return text; }
+  const { defs, root } = parsed;
+  const rootExpr = defs.get(root);
+  if (!rootExpr || rootExpr.c !== 'Card' || !rootExpr.args?.length) return text;
+  const firstArg = rootExpr.args[0];
+  const childrenNode = firstArg.a ? firstArg : firstArg.r ? defs.get(firstArg.r) : null;
+  if (!childrenNode?.a) return text;
+
+  const referenced = new Set();
+  for (const expr of defs.values()) collectRefs(expr, referenced);
+
+  const orphans = new Set();
+  for (const [name, expr] of defs) {
+    if (name !== root && !referenced.has(name) && expr.c && CARD_CHILDREN.has(expr.c)) orphans.add(name);
+  }
+  if (!orphans.size) return text;
+
+  const entries = childrenNode.a.map((node) => ({ name: node.r ?? null, raw: text.slice(node.start, node.end) }));
+  let lastIndex = -1;
+  for (const name of defs.keys()) {
+    if (name === root) continue;
+    const existing = entries.findIndex((e) => e.name === name);
+    if (existing !== -1) {
+      lastIndex = existing;
+    } else if (orphans.has(name)) {
+      const insertAt = lastIndex + 1;
+      entries.splice(insertAt, 0, { name, raw: name });
+      lastIndex = insertAt;
+    }
+  }
+  return `${text.slice(0, childrenNode.start)}[${entries.map((e) => e.raw).join(', ')}]${text.slice(childrenNode.end)}`;
+}
+
 const esc = (text) => String(text ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 // md: turns a markdown string into already-safe HTML (the app's renderer, cleaned afterwards by the share allow-list).
 export function openuiToHtml(source, md = (text) => `<p>${esc(text)}</p>`) {
-  const { defs, root } = parseProgram(source);
+  const { defs, root } = parseProgram(repairOpenUI(source));
   if (!root) throw new Error('openui: empty program');
   const seen = new Set();
   const resolve = (node) => {

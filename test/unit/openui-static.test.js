@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openuiToHtml } from '../../public/lib/openui-static.js';
+import { openuiToHtml, repairOpenUI } from '../../public/lib/openui-static.js';
 
 const PROGRAM = `root = Card([head, tabs, fu])
 head = CardHeader("Roles", "All senior")
@@ -24,4 +24,29 @@ test('a program it cannot write out throws, so the caller keeps the source', () 
   assert.throws(() => openuiToHtml('root = Mystery("x")'), /no static form/);
   assert.throws(() => openuiToHtml('root = Card([missing])'), /unknown name/);
   assert.throws(() => openuiToHtml('root = Card(['), /openui/);
+});
+
+test('repairOpenUI splices orphaned top-level Card children in statement order', () => {
+  const broken = `root = Card([head, t1, t2, note])
+head = CardHeader("Library", "Checked")
+t1 = InlineHeader("Platinum", "Out of the box")
+p1 = TagBlock(["Hades", "God of War"], "sm")
+t2 = InlineHeader("Gold", "Minor tweaks")
+g1 = TagBlock(["Cyberpunk 2077", "Returnal"], "sm")
+note = Callout("warning", "Driver note", "Check version")`;
+  const repaired = repairOpenUI(broken);
+  assert.ok(repaired.startsWith('root = Card([head, t1, p1, t2, g1, note])\n'), repaired);
+  const html = openuiToHtml(broken);
+  assert.match(html, /Platinum[\s\S]*Hades[\s\S]*God of War[\s\S]*Gold[\s\S]*Cyberpunk 2077[\s\S]*Returnal[\s\S]*Driver note/);
+});
+
+test('repairOpenUI leaves valid programs, helpers, sources, and unparseable text intact', () => {
+  assert.equal(repairOpenUI(PROGRAM), PROGRAM);
+  assert.equal(repairOpenUI('root = Card(['), 'root = Card([');
+  const withSources = `root = Card([head], [src1])
+head = CardHeader("Title")
+extra = TagBlock(["Alpha"])
+orphanHelper = Col("Unused", ["x"])
+src1 = {title: "Ref", url: "https://example.com"}`;
+  assert.ok(repairOpenUI(withSources).startsWith('root = Card([head, extra], [src1])\n'));
 });
