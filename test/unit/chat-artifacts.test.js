@@ -47,7 +47,7 @@ test('save, list, count, rename, and delete artifacts', () => {
   assert.equal(first.title, 'Architecture Brief');
   assert.equal(first.format, 'summary');
   assert.match(first.html, /<!doctype html>/i);
-  assert.match(first.html, /data-aixell-print/);
+  assert.match(first.html, /data-aixell-viewer/);
 
   const second = saveArtifact({
     agent: 'default',

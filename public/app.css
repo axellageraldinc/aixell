@@ -1054,8 +1054,8 @@ html[data-focus] .topbar { border-bottom-color: transparent; }
 .artifact-tab:hover { color: var(--fgColor-default); }
 .artifact-tab.is-active { background: var(--bgColor-accent-muted, oklch(54% .2 262 / .12)); color: var(--fgColor-accent); border-color: transparent; font-weight: 700; }
 .artifact-tab-new { border-style: dashed; }
-.artifact-frame { flex: 1; min-height: 0; background: #fff; border-radius: 0 0 0 24px; overflow: hidden; }
-.artifact-iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.artifact-frame { flex: 1; min-height: 0; background: #fff; border-radius: 0 0 0 24px; overflow: hidden; -webkit-user-select: text; user-select: text; }
+.artifact-iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; -webkit-user-select: text; user-select: text; }
 @media (min-width: 1200px) { body.artifact-open .main { margin-right: min(720px, 100vw); } }
 @media (max-width: 640px) { .artifact { border-radius: 0; } .artifact-frame { border-radius: 0; } .artifact-head { padding: 0 8px 0 14px; } }
 

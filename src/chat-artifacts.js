@@ -110,9 +110,16 @@ function writeIndex(artifacts) {
   fs.renameSync(tmp, target);
 }
 
-const PRINT_ENHANCEMENTS = `<style data-aixell-print>
+const VIEWER_SAFETY_CSS = `<style data-aixell-viewer>
+html, body { max-width: 100%; overflow-x: hidden; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+svg, img, canvas, video { max-width: 100% !important; height: auto !important; }
+pre, code { max-width: 100%; overflow-x: auto; }
+@media (max-width: 640px) {
+  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
 @media print {
-  html, body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html, body { overflow: visible !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  table { display: table !important; overflow: visible !important; }
   .slide, section, article, .card { break-inside: avoid; page-break-inside: avoid; }
 }
 @page { margin: 12mm; }
@@ -120,15 +127,19 @@ const PRINT_ENHANCEMENTS = `<style data-aixell-print>
 
 const PRINT_TRIGGER = `<script>window.addEventListener('load', () => setTimeout(() => window.print(), 250));</script>`;
 
+function injectStyle(html, styleTag, marker) {
+  if (html.includes(marker)) return html;
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${styleTag}</head>`);
+  return `${styleTag}${html}`;
+}
+
 export function normalizeArtifactHtml(raw, title = 'Artifact') {
   const code = String(raw ?? '').trim();
   if (!code) throw new HttpError(400, 'The artifact content is empty.', 'bad_artifact');
   if (Buffer.byteLength(code) > MAX_HTML_BYTES) throw new HttpError(413, 'The artifact is too large.', 'too_large');
   const safeTitle = String(title || 'Artifact').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]);
   if (/<html[\s>]|<!doctype/i.test(code)) {
-    if (/data-aixell-print/i.test(code)) return code;
-    if (/<\/head>/i.test(code)) return code.replace(/<\/head>/i, `${PRINT_ENHANCEMENTS}</head>`);
-    return `${PRINT_ENHANCEMENTS}${code}`;
+    return injectStyle(code, VIEWER_SAFETY_CSS, 'data-aixell-viewer');
   }
   return `<!doctype html>
 <html lang="en">
@@ -140,7 +151,7 @@ export function normalizeArtifactHtml(raw, title = 'Artifact') {
   *, *::before, *::after { box-sizing: border-box; }
   body { margin: 0; padding: 32px; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1a1d23; background: #ffffff; line-height: 1.55; }
 </style>
-${PRINT_ENHANCEMENTS}
+${VIEWER_SAFETY_CSS}
 </head>
 <body>
 ${code}
@@ -226,7 +237,7 @@ export function deleteArtifact(id) {
 
 export function serveSavedArtifact(res, id, { print = false } = {}) {
   const item = getArtifact(id);
-  let html = item.html;
+  let html = injectStyle(item.html, VIEWER_SAFETY_CSS, 'data-aixell-viewer');
   if (print) {
     html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${PRINT_TRIGGER}</body>`) : `${html}${PRINT_TRIGGER}`;
   }
@@ -279,7 +290,7 @@ Strict technical and design rules:
 - Keep the exact language of the conversation (unless the user instruction asks for a different language).
 - Self-contained HTML5 only: ALL CSS must be in a \`<style>\` tag, ALL graphics must be inline \`<svg>\` or CSS. NEVER reference external URLs, Google Fonts, CDNs, or external images (they are blocked by CSP).
 - Design taste: flat, editorial, high-contrast, modern typography (\`-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif\`), generous whitespace, crisp 1px borders, muted flat surfaces (#ffffff background, #f6f7f9 subtle cards, #181b20 ink, #5c6470 muted ink, one restrained accent color like #2b5ce6). No neon gradients, no glow effects, no clutter.
-- Responsive: looks great on both desktop (960px) and phone (360px) viewports.
+- Responsive: looks great on both desktop (960px) and phone (360px) viewports. Always style \`svg { max-width: 100%; height: auto; }\` and use \`viewBox\` so diagrams scale cleanly without overflowing.
 - Print-ready: include \`@media print\` rules so exporting to PDF looks clean and never clips content.
 - Be faithful to the conversation: do not invent facts, numbers, or decisions that were not discussed.`;
 }
