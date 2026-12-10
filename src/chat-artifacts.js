@@ -111,15 +111,17 @@ function writeIndex(artifacts) {
 }
 
 const VIEWER_SAFETY_CSS = `<style data-aixell-viewer>
-html, body { max-width: 100%; overflow-x: hidden; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+html { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: inherit; }
+html, body { max-width: 100%; overflow-x: clip; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+body > *, main, section, article, div { min-width: 0; }
+.card, .rec-section, section, article { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 svg, img, canvas, video { max-width: 100% !important; height: auto !important; }
+th, td { overflow-wrap: break-word; }
 pre, code { max-width: 100%; overflow-x: auto; }
-@media (max-width: 640px) {
-  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-}
 @media print {
   html, body { overflow: visible !important; background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  table { display: table !important; overflow: visible !important; }
+  .card, .rec-section, section, article { overflow: visible !important; }
   .slide, section, article, .card { break-inside: avoid; page-break-inside: avoid; }
 }
 @page { margin: 12mm; }

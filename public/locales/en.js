@@ -33,7 +33,6 @@ export default {
   'artifact.download': 'Download',
   'artifact.filename.html': 'page.html',
   'artifact.filename.svg': 'image.svg',
-  'artifact.openTab': 'Open in new tab',
   'artifact.preview': 'Preview',
   'artifact.preview.close': 'Close preview',
   'artifact.preview.html': 'HTML preview',

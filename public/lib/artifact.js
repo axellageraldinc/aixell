@@ -10,7 +10,6 @@ let panel = null;
 let frameBox = null;
 let switcherBar = null;
 let titleEl = null;
-let openLink = null;
 let pdfBtn = null;
 let renameBtn = null;
 let deleteBtn = null;
@@ -32,14 +31,13 @@ function ensure() {
   const save = h('button', { type: 'button', className: 'ibtn', 'aria-label': t('artifact.download'), title: t('artifact.download'), 'data-testid': 'artifact-download', onClick: download }, icon('download', 18));
   renameBtn = h('button', { type: 'button', className: 'ibtn', 'aria-label': t('artifact.rename'), title: t('artifact.rename'), 'data-testid': 'artifact-rename', hidden: true, onClick: renameCurrent }, icon('pencil', 16));
   deleteBtn = h('button', { type: 'button', className: 'ibtn', 'aria-label': t('common.delete'), title: t('common.delete'), 'data-testid': 'artifact-delete', hidden: true, onClick: deleteCurrent }, icon('trash', 16));
-  openLink = h('a', { className: 'ibtn', target: '_blank', rel: 'noopener noreferrer', 'aria-label': t('artifact.openTab'), title: t('artifact.openTab'), 'data-testid': 'artifact-open' }, icon('external-link', 16));
   titleEl = h('h2', { className: 'artifact-title' }, t('artifact.preview'));
   switcherBar = h('div', { className: 'artifact-switcher', 'data-testid': 'artifact-switcher', hidden: true });
   frameBox = h('div', { className: 'artifact-frame' });
   panel = h(
     'aside',
     { className: 'artifact', 'data-testid': 'artifact', 'aria-label': t('artifact.preview'), hidden: true },
-    h('header', { className: 'artifact-head' }, titleEl, h('span', { className: 'dlg-spacer' }), pdfBtn, save, openLink, renameBtn, deleteBtn, reloadBtn, close),
+    h('header', { className: 'artifact-head' }, titleEl, h('span', { className: 'dlg-spacer' }), pdfBtn, save, renameBtn, deleteBtn, reloadBtn, close),
     switcherBar,
     frameBox,
   );
@@ -201,7 +199,6 @@ async function showEphemeral(code, kind) {
     const frame = h('iframe', { className: 'artifact-iframe', src: `/artifact/${id}`, title: t('artifact.preview'), 'data-testid': 'artifact-frame', referrerpolicy: 'no-referrer' });
     frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
     frameBox.replaceChildren(frame);
-    openLink.href = `/artifact/${id}`;
   } catch (err) {
     frameBox.replaceChildren(h('p', { className: 'dlg-note' }, err.message));
     notify(err.message);
@@ -214,7 +211,6 @@ function showSaved(artifact) {
   const frame = h('iframe', { className: 'artifact-iframe', src: url, title: artifact.title || t('artifact.preview'), 'data-testid': 'artifact-frame', referrerpolicy: 'no-referrer' });
   frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals');
   frameBox.replaceChildren(frame);
-  openLink.href = url;
 }
 
 export function openArtifact(code, kind) {
