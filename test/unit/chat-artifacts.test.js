@@ -19,6 +19,11 @@ const {
   generateArtifact,
   serveSavedArtifact,
   setArtifactModelCaller,
+  artifactSecretValue,
+  artifactKeyFor,
+  chatOfArtifactKey,
+  authorizeArtifactToken,
+  callArtifactTool,
 } = await import('../../src/chat-artifacts.js');
 const { pdfFilename, renderArtifactPdf, setPdfRendererForTests } = await import('../../src/artifact-pdf.js');
 
@@ -132,4 +137,30 @@ test('pdfFilename and renderArtifactPdf work cleanly', async () => {
   setPdfRendererForTests(async () => Buffer.from('%PDF-1.4\n'));
   const pdf = await renderArtifactPdf('<html><body>Hi</body></html>');
   assert.equal(pdf.toString('utf8'), '%PDF-1.4\n');
+});
+
+test('artifact MCP key, token authorization, and save/list tool calls', () => {
+  const token = artifactSecretValue();
+  assert.ok(token.length >= 32);
+  assert.equal(authorizeArtifactToken(`Bearer ${token}`), true);
+  assert.equal(authorizeArtifactToken('Bearer wrong'), false);
+
+  const key = artifactKeyFor('default', 'sess-mcp');
+  assert.deepEqual(chatOfArtifactKey(key), { agent: 'default', sessionId: 'sess-mcp' });
+  assert.equal(chatOfArtifactKey(`${key}x`), null);
+
+  const saved = callArtifactTool('save_artifact', {
+    title: 'Agent Deck',
+    format: 'deck',
+    html: '<!doctype html><html><body><section class="slide"><h1>Hello</h1></section></body></html>',
+  }, key);
+  assert.equal(saved.ok, true);
+  assert.match(saved.url, /^\/artifact\/saved\/[a-f0-9]{24}$/);
+  assert.match(saved.pdfUrl, /^\/api\/artifacts\/[a-f0-9]{24}\/pdf$/);
+
+  const listed = callArtifactTool('list_artifacts', {}, key);
+  assert.equal(listed.ok, true);
+  assert.equal(listed.artifacts.length, 1);
+  assert.equal(listed.artifacts[0].id, saved.id);
+  assert.throws(() => callArtifactTool('list_artifacts', {}, 'bad-key'), { status: 403 });
 });

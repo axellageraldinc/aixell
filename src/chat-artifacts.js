@@ -20,6 +20,74 @@ const MAX_TITLE_CHARS = 160;
 const artifactsDir = () => path.join(config.dataDir, 'artifacts');
 const indexFile = () => path.join(artifactsDir(), 'index.json');
 const htmlFile = (id) => path.join(artifactsDir(), `${id}.html`);
+const secretFile = () => path.join(config.dataDir, 'artifacts-secret');
+
+const sameConstant = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+let cachedSecret = null;
+export function artifactSecretValue() {
+  if (cachedSecret) return cachedSecret;
+  try { cachedSecret = fs.readFileSync(secretFile(), 'utf8').trim(); } catch { cachedSecret = null; }
+  if (!cachedSecret || cachedSecret.length < 32) {
+    cachedSecret = crypto.randomBytes(32).toString('base64url');
+    fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(secretFile(), cachedSecret, { mode: 0o600 });
+  }
+  return cachedSecret;
+}
+
+const signPayload = (payload) => crypto.createHmac('sha256', artifactSecretValue()).update(payload).digest('base64url');
+
+export function artifactKeyFor(agent, sessionId) {
+  const payload = Buffer.from(`${agent}\n${sessionId}`).toString('base64url');
+  return `aixa_${payload}.${signPayload(payload)}`;
+}
+
+export function chatOfArtifactKey(key) {
+  const match = /^aixa_([A-Za-z0-9_-]{1,200})\.([A-Za-z0-9_-]{20,})$/.exec(String(key ?? ''));
+  if (!match || !sameConstant(match[2], signPayload(match[1]))) return null;
+  const [agent, sessionId] = Buffer.from(match[1], 'base64url').toString().split('\n');
+  return agent && sessionId ? { agent, sessionId } : null;
+}
+
+export function authorizeArtifactToken(header) {
+  const value = String(header ?? '');
+  return value.startsWith('Bearer ') && sameConstant(value.slice(7), artifactSecretValue());
+}
+
+export function callArtifactTool(tool, args, key) {
+  const chat = chatOfArtifactKey(key);
+  if (!chat) throw new HttpError(403, 'Invalid chat key.', 'bad_key');
+  if (tool === 'list_artifacts') {
+    const items = listArtifacts({ agent: chat.agent, sessionId: chat.sessionId }).map((a) => ({
+      id: a.id,
+      title: a.title,
+      format: a.format,
+      url: `/artifact/saved/${a.id}`,
+      pdfUrl: `/api/artifacts/${a.id}/pdf`,
+      createdAt: a.createdAt,
+    }));
+    return { ok: true, artifacts: items };
+  }
+  if (tool === 'save_artifact') {
+    const saved = saveArtifact({
+      agent: chat.agent,
+      sessionId: chat.sessionId,
+      title: args?.title,
+      format: args?.format,
+      html: args?.html,
+    });
+    return {
+      ok: true,
+      id: saved.id,
+      title: saved.title,
+      format: saved.format,
+      url: `/artifact/saved/${saved.id}`,
+      pdfUrl: `/api/artifacts/${saved.id}/pdf`,
+    };
+  }
+  throw new HttpError(400, 'Unknown tool.', 'unknown_tool');
+}
 
 function ensureDir() {
   fs.mkdirSync(artifactsDir(), { recursive: true, mode: 0o700 });

@@ -238,6 +238,20 @@ export function openSavedArtifact(artifact, { session = null, list = null, onCre
   document.body.classList.add('artifact-open');
 }
 
+export async function openSavedArtifactById(id, fallbackTitle = '') {
+  if (!id) return;
+  openSavedArtifact({ id, title: fallbackTitle || t('artifact.preview') });
+  try {
+    const res = await api(`/api/artifacts/${encodeURIComponent(id)}`);
+    if (res.artifact && current?.mode === 'saved' && current.artifact?.id === id) {
+      current.artifact = res.artifact;
+      current.list = current.list.map((x) => (x.id === id ? res.artifact : x));
+      titleEl.textContent = res.artifact.title || titleEl.textContent;
+      renderSwitcher();
+    }
+  } catch { /* iframe already shows error if missing */ }
+}
+
 export function closeArtifact() {
   if (!panel) return;
   panel.hidden = true;

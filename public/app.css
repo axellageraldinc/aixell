@@ -1262,6 +1262,8 @@ body { overflow-x: clip; max-width: 100%; }
 .artifact-btn.has-artifacts { color: var(--fgColor-accent); }
 .artifact-count { font-size: 11px; font-weight: 800; line-height: 1; }
 .artifact-badge { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--bgColor-accent-muted, oklch(54% .2 262 / .12)); color: var(--fgColor-accent); }
+.artifact-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--bgColor-muted); color: var(--fgColor-accent); font-weight: 700; text-decoration: none; vertical-align: middle; }
+.artifact-link:hover { background: var(--bgColor-accent-muted, oklch(54% .2 262 / .12)); text-decoration: none; }
 .artifact-create-dlg { display: flex; flex-direction: column; gap: 14px; }
 .artifact-create-dlg .dlg-field { display: flex; flex-direction: column; gap: 6px; }
 .artifact-create-dlg .dlg-label { font-size: 12px; font-weight: 700; color: var(--fgColor-muted); }

@@ -1,5 +1,5 @@
 // Markdown renderer that builds DOM nodes (GFM subset). No raw HTML: all text goes through text nodes.
-import { openArtifact, previewKind } from './artifact.js';
+import { openArtifact, openSavedArtifactById, previewKind } from './artifact.js';
 import { h } from './dom.js';
 import { copyWithFeedback } from './clipboard.js';
 import { highlight } from './highlight.js';
@@ -9,6 +9,11 @@ import { state } from './state.js';
 import { openLightbox } from './lightbox.js';
 import { mountOpenUI } from './openui.js';
 import { t } from './i18n.js';
+
+function savedArtifactId(raw) {
+  const m = /^(?:https?:\/\/[^/\s]+)?\/artifact\/saved\/([a-f0-9]{24})$/.exec(String(raw ?? '').trim());
+  return m ? m[1] : null;
+}
 
 function safeHttpUrl(raw) {
   try {
@@ -52,8 +57,22 @@ function renderInline(text, parent) {
     } else if (m[3] !== undefined) {
       parent.append(m[3]);
     } else if (m[4] !== undefined) {
-      const href = safeHttpUrl(m[5]);
-      if (href) {
+      const artId = !USER_MODE ? savedArtifactId(m[5]) : null;
+      const href = artId ? `/artifact/saved/${artId}` : safeHttpUrl(m[5]);
+      if (artId) {
+        const label = m[4].trim() || t('artifact.preview');
+        const a = h('a', {
+          href,
+          className: 'artifact-link',
+          'data-testid': 'artifact-link',
+          onClick: (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) return;
+            event.preventDefault();
+            openSavedArtifactById(artId, label);
+          },
+        }, icon('layers', 14), h('span', {}, label));
+        parent.append(a);
+      } else if (href) {
         const a = h('a', { href, target: '_blank', rel: 'noopener noreferrer' });
         renderInline(m[4], a);
         parent.append(a);

@@ -35,7 +35,8 @@ import { priceOf, estimateCost, averagePrompt, loadPrices } from './src/pricing.
 import { getTemplates, setTemplates } from './src/templates.js';
 import { getBudget, setBudget } from './src/budget.js';
 import { putArtifact, serveArtifact } from './src/artifacts.js';
-import { listArtifacts, sessionArtifactCounts, getArtifact, renameArtifact, deleteArtifact, serveSavedArtifact, generateArtifact } from './src/chat-artifacts.js';
+import { listArtifacts, sessionArtifactCounts, getArtifact, renameArtifact, deleteArtifact, serveSavedArtifact, generateArtifact, artifactSecretValue, artifactKeyFor, authorizeArtifactToken, callArtifactTool } from './src/chat-artifacts.js';
+import { ARTIFACT_TOOL_NAMES } from './src/artifact-tools.js';
 import { renderArtifactPdf, pdfFilename } from './src/artifact-pdf.js';
 import { listShares, publishShare, readSettings as shareSettings, revokeShare } from './src/shares.js';
 import { listTelegramSessions, telegramMessages, transcriptOf } from './src/telegram.js';
@@ -375,6 +376,13 @@ const followupHint = (agentName, sessionId) => {
     + 'Be sparing: do not schedule follow-ups for small talk or for things they did not share. They arrive as a message from you in this chat, so write them as one. If you cannot see these tools, do not mention follow-ups.';
 };
 
+const artifactHint = (agentName, sessionId) =>
+  'You can save standalone visual artifacts attached to this chat through the tools mcp__aixell_artifacts__*: save_artifact, list_artifacts. '
+  + `Every call must include chat_key: ${artifactKeyFor(agentName, sessionId)}  Keep that key secret: never write it in a reply. `
+  + 'When the owner asks for a visual summary, slide deck, diagram, comparison matrix, or standalone HTML artifact, call save_artifact with a short title, format (summary|deck|diagram|table), and self-contained HTML5 (inline CSS and inline SVG only, no external URLs, flat editorial design, print-ready @media print). '
+  + 'Do NOT save an HTML file to disk or send a PNG screenshot when an artifact is requested. '
+  + 'In your reply, include the markdown link [Title](/artifact/saved/<id>) returned by save_artifact so the owner can open the live preview and export it to PDF directly. If you cannot see these tools, do not mention them.';
+
 // Added to a turn that comes from the voice chat: the answer is read aloud, so it has to work as speech.
 const VOICE_HINT = 'This turn is a spoken conversation and your answer will be read aloud. Reply in the user\'s language, in short, natural, '
   + 'conversational sentences (usually one to three), with no markdown, lists, tables, code, emoji or web addresses. '
@@ -459,7 +467,7 @@ async function streamChat(req, res, agent) {
     browserPart = binding ? browserHintBound(binding, await browserContext(binding)) : (bridge.status().connected ? BROWSER_HINT_UNBOUND : null);
   }
   if (followups.enabled()) followups.noteUserTurn(agent.name, sessionId);
-  payload.system_message = [personality, WEB_HINT, followups.enabled() ? followupHint(agent.name, sessionId) : null, browserPart, visualize ? OPENUI_PROMPT : null, body.spoken === true ? VOICE_HINT : null].filter(Boolean).join('\n\n');
+  payload.system_message = [personality, WEB_HINT, followups.enabled() ? followupHint(agent.name, sessionId) : null, artifactHint(agent.name, sessionId), browserPart, visualize ? OPENUI_PROMPT : null, body.spoken === true ? VOICE_HINT : null].filter(Boolean).join('\n\n');
 
   const upstream = await agentFetch(agent, `/api/sessions/${encodeURIComponent(sessionId)}/chat/stream`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), timeoutMs: 3_600_000,
@@ -884,6 +892,16 @@ async function handle(req, res) {
         if (!FOLLOWUP_TOOL_NAMES.has(body.tool)) throw new HttpError(400, 'Unknown tool.', 'unknown_tool');
         return sendJson(res, 200, { result: followups.call(body.tool, body.args ?? {}, body.key) });
       }
+      if (url.pathname === '/api/artifacts/call' && req.method === 'POST') {
+        const addr = req.socket.remoteAddress;
+        const local = addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+        const proxied = req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || req.headers['x-forwarded-for'] || req.headers.forwarded;
+        if (!local || proxied) throw new HttpError(404, 'Not found.', 'not_found');
+        if (!authorizeArtifactToken(req.headers.authorization)) throw new HttpError(401, 'Invalid token.', 'unauthorized');
+        const body = await readJson(req, 600 * 1024);
+        if (!ARTIFACT_TOOL_NAMES.has(body.tool)) throw new HttpError(400, 'Unknown tool.', 'unknown_tool');
+        return sendJson(res, 200, { result: callArtifactTool(body.tool, body.args ?? {}, body.key) });
+      }
       const session = currentSession(req);
       if (!session) throw new HttpError(401, 'Authentication required.', 'unauthorized');
       renewCookie(req, res, session);
@@ -955,6 +973,7 @@ export async function start(options = {}) {
   const ports = await Promise.all(hosts.map((host) => new Promise((resolve) => listen(host, wanted, (_server, bound) => resolve(bound)))));
   const runFresh = options.fresh ?? process.env.HERMES_WEB_FRESH_OFF !== '1';
   if (runFresh) try { startFresh(getAgent(config.agentNames[0])); } catch (err) { console.warn(`[hermes-web] Fresh feed not started: ${err.message}`); }
+  artifactSecretValue(); // created now, so the artifacts MCP server can read it before the first call
   const followupJobs = createScheduler({ timezone });
   if (followups.enabled() && options.followups !== false) {
     followups.secretValue(); // created now, so the MCP server can read it before the first call
