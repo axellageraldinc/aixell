@@ -34,13 +34,44 @@ export function formatLabel(format) {
   return (FORMAT_LABELS[format] ?? FORMAT_LABELS.summary)();
 }
 
+const watchedJobs = new Set();
+let pollTimer = 0;
+
+function stopPolling() {
+  if (!pollTimer) return;
+  clearInterval(pollTimer);
+  pollTimer = 0;
+}
+
+function ensurePolling() {
+  if (pollTimer) return;
+  pollTimer = setInterval(() => { refreshArtifactCounts(); }, 2500);
+}
+
 export async function refreshArtifactCounts(agent = state.agent) {
   if (!agent) return {};
   try {
     const res = await api(`${agentPath(agent)}/artifacts`);
     if (agent !== state.agent) return state.artifactCounts;
     state.artifactCounts = res.counts ?? {};
-    emit('artifacts:changed', { counts: state.artifactCounts, artifacts: res.artifacts ?? [] });
+    const jobs = Array.isArray(res.jobs) ? res.jobs : [];
+    state.artifactJobs = jobs;
+
+    let anyPending = false;
+    for (const job of jobs) {
+      if (job.status === 'pending') {
+        anyPending = true;
+        watchedJobs.add(job.id);
+      } else if (watchedJobs.has(job.id)) {
+        watchedJobs.delete(job.id);
+        if (job.status === 'done') notify(t('artifact.create.ready', { title: job.title }));
+        else if (job.status === 'error') notify(job.error || t('artifact.create.failed'));
+      }
+    }
+    if (anyPending) ensurePolling();
+    else stopPolling();
+
+    emit('artifacts:changed', { counts: state.artifactCounts, artifacts: res.artifacts ?? [], jobs });
     return state.artifactCounts;
   } catch {
     return state.artifactCounts;
@@ -79,6 +110,11 @@ export async function downloadArtifactPdf(artifact, button) {
 export async function openChatArtifacts(session) {
   if (!session?.id || !state.agent) return;
   const count = state.artifactCounts?.[session.id] ?? 0;
+  const building = (state.artifactJobs ?? []).some((j) => j.sessionId === session.id && j.status === 'pending');
+  if (!count && building) {
+    notify(t('artifact.create.building'));
+    return;
+  }
   if (!count) return openCreateArtifactDialog(session);
   try {
     const res = await api(`${agentPath(state.agent)}/artifacts?${new URLSearchParams({ sessionId: session.id })}`);
@@ -176,16 +212,25 @@ export async function openCreateArtifactDialog(session) {
           turns,
         },
       });
-      await refreshArtifactCounts();
-      const listRes = await api(`${agentPath(state.agent)}/artifacts?${new URLSearchParams({ sessionId: session.id })}`).catch(() => ({ artifacts: [res.artifact] }));
-      shut();
-      notify(t('artifact.create.done'));
-      openSavedArtifact(res.artifact, {
-        session,
-        list: listRes.artifacts?.length ? listRes.artifacts : [res.artifact],
-        onCreateNew: () => openCreateArtifactDialog(session),
-        onChanged: () => refreshArtifactCounts(),
-      });
+      if (res.job) {
+        watchedJobs.add(res.job.id);
+        state.artifactJobs = [res.job, ...(state.artifactJobs ?? []).filter((j) => j.id !== res.job.id)];
+        ensurePolling();
+        emit('artifacts:changed', { counts: state.artifactCounts, jobs: state.artifactJobs });
+        shut();
+        notify(t('artifact.create.started'));
+        // Kick off a fast first check (e.g. for fast models/tests) right after closing.
+        setTimeout(() => { refreshArtifactCounts(); }, 350);
+      } else if (res.artifact) {
+        await refreshArtifactCounts();
+        shut();
+        openSavedArtifact(res.artifact, {
+          session,
+          list: [res.artifact],
+          onCreateNew: () => openCreateArtifactDialog(session),
+          onChanged: () => refreshArtifactCounts(),
+        });
+      }
     } catch (err) {
       status.textContent = err.message;
       generateBtn.disabled = false;

@@ -60,9 +60,11 @@ export function initHeader() {
     storyButton.hidden = !state.sessionId;
     artifactButton.hidden = !state.sessionId;
     const count = state.sessionId ? (state.artifactCounts?.[state.sessionId] ?? 0) : 0;
+    const building = Boolean(state.sessionId && (state.artifactJobs ?? []).some((j) => j.sessionId === state.sessionId && j.status === 'pending'));
     artifactCount.hidden = !(count > 0);
     artifactCount.textContent = count > 0 ? String(count) : '';
     artifactButton.classList.toggle('has-artifacts', count > 0);
+    artifactButton.classList.toggle('is-building', building);
   };
   on('session:changed', renderShare);
   on('artifacts:changed', renderShare);

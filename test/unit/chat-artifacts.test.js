@@ -17,6 +17,8 @@ const {
   normalizeArtifactHtml,
   parseGeneratedArtifact,
   generateArtifact,
+  startArtifactJob,
+  listArtifactJobs,
   serveSavedArtifact,
   setArtifactModelCaller,
   artifactSecretValue,
@@ -163,4 +165,37 @@ test('artifact MCP key, token authorization, and save/list tool calls', () => {
   assert.equal(listed.artifacts.length, 1);
   assert.equal(listed.artifacts[0].id, saved.id);
   assert.throws(() => callArtifactTool('list_artifacts', {}, 'bad-key'), { status: 403 });
+});
+
+test('startArtifactJob returns pending immediately and completes in background', async () => {
+  setArtifactModelCaller(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    return JSON.stringify({
+      title: 'Background Summary',
+      html: '<!doctype html><html><body><h1>Async Ready</h1></body></html>',
+    });
+  });
+
+  const job = startArtifactJob(
+    { name: 'default' },
+    {
+      sessionId: 'sess-bg',
+      title: 'BG Chat',
+      format: 'summary',
+      turns: [{ prompt: 'Summarize', reply: 'Done.' }],
+    },
+  );
+  assert.equal(job.status, 'pending');
+  assert.equal(listArtifactJobs({ agent: 'default', sessionId: 'sess-bg' })[0].status, 'pending');
+
+  for (let i = 0; i < 40; i += 1) {
+    const current = listArtifactJobs({ agent: 'default', sessionId: 'sess-bg' }).find((j) => j.id === job.id);
+    if (current?.status === 'done') {
+      assert.equal(current.title, 'Background Summary');
+      assert.match(current.artifactId, /^[a-f0-9]{24}$/);
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail('background artifact job did not complete in time');
 });

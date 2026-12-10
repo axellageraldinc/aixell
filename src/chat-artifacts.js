@@ -349,7 +349,7 @@ export async function generateArtifact(agent, { sessionId, title, format = 'summ
     system: buildSystemPrompt(cleanFormat),
     user: userPayload,
     maxTokens: 6_000,
-    timeoutMs: 60_000,
+    timeoutMs: 120_000,
   };
 
   let lastErr = null;
@@ -371,4 +371,67 @@ export async function generateArtifact(agent, { sessionId, title, format = 'summ
     }
   }
   throw new HttpError(502, `Could not generate the artifact right now (${lastErr?.message ?? 'model error'}). Try again in a moment.`, 'artifact_generate_failed');
+}
+
+// ---------- Non-blocking background generation jobs ----------
+const JOB_TTL_MS = 30 * 60 * 1000;
+const jobs = new Map();
+
+function pruneJobs() {
+  const cutoff = Date.now() - JOB_TTL_MS;
+  for (const [id, job] of jobs) {
+    if (job.status !== 'pending' && (job.finishedAt ?? job.startedAt) < cutoff) jobs.delete(id);
+  }
+}
+
+export function listArtifactJobs({ agent, sessionId } = {}) {
+  pruneJobs();
+  let list = [...jobs.values()];
+  if (agent) list = list.filter((j) => j.agent === agent);
+  if (sessionId) list = list.filter((j) => j.sessionId === sessionId);
+  return list.sort((a, b) => b.startedAt - a.startedAt);
+}
+
+export function startArtifactJob(agent, { sessionId, title, format = 'summary', instruction = '', turns } = {}) {
+  if (!SESSION_ID_RE.test(String(sessionId ?? ''))) throw new HttpError(400, 'Invalid chat id.', 'bad_session');
+  if (!Array.isArray(turns) || !turns.length) throw new HttpError(400, 'This chat has no messages to visualize yet.', 'artifact_empty');
+  const flat = turns
+    .slice(-MAX_TURNS)
+    .map((turn) => ({ prompt: cleanTurnText(turn?.prompt), reply: cleanTurnText(turn?.reply) }))
+    .filter((turn) => turn.prompt || turn.reply);
+  if (!flat.length) throw new HttpError(400, 'This chat has no text to visualize yet.', 'artifact_empty');
+
+  pruneJobs();
+  const cleanFormat = VALID_FORMATS.has(format) ? format : 'summary';
+  const cleanTitle = String(title ?? '').trim().slice(0, MAX_TITLE_CHARS) || 'Visual Summary';
+  const id = crypto.randomBytes(8).toString('hex');
+  const job = {
+    id,
+    agent: agent?.name ?? String(agent ?? ''),
+    sessionId: String(sessionId),
+    title: cleanTitle,
+    format: cleanFormat,
+    status: 'pending',
+    startedAt: Date.now(),
+    finishedAt: null,
+    artifactId: null,
+    error: null,
+  };
+  jobs.set(id, job);
+
+  // Run generation asynchronously so HTTP returns 202 immediately without blocking or timing out.
+  generateArtifact(agent, { sessionId, title: cleanTitle, format: cleanFormat, instruction, turns: flat })
+    .then(({ artifact }) => {
+      job.status = 'done';
+      job.artifactId = artifact.id;
+      job.title = artifact.title;
+      job.finishedAt = Date.now();
+    })
+    .catch((err) => {
+      job.status = 'error';
+      job.error = err?.message || 'Could not generate the artifact.';
+      job.finishedAt = Date.now();
+    });
+
+  return { ...job };
 }

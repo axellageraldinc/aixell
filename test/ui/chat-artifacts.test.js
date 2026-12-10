@@ -55,6 +55,10 @@ describe('chat artifacts UI', { skip }, () => {
           assert.equal(await page.ev('document.documentElement.scrollWidth <= window.innerWidth'), true, 'no sideways scroll on create dialog');
           await page.ev("document.querySelector('[data-testid=artifact-fmt-deck]').click()");
           await page.ev("document.querySelector('[data-testid=artifact-generate]').click()");
+          // Dialog closes immediately (non-blocking) while artifact builds in the background
+          await page.waitFor("!document.querySelector('[data-testid=artifact-create-dialog]')", { what: 'create dialog closes immediately' });
+          await page.waitFor("document.querySelector('#topbar-artifact-count')?.textContent === '1'", { what: 'background artifact ready badge' });
+          await page.ev("document.querySelector('#topbar-artifact').click()");
         }
 
         // Preview panel opens with sandboxed iframe and PDF button visible

@@ -1260,6 +1260,7 @@ body { overflow-x: clip; max-width: 100%; }
 /* Chat artifact badges, topbar indicator, create dialog & library */
 .artifact-btn { position: relative; gap: 4px; width: auto; min-width: 34px; padding: 0 8px; }
 .artifact-btn.has-artifacts { color: var(--fgColor-accent); }
+.artifact-btn.is-building, .artifact-badge.is-building { color: var(--fgColor-accent); animation: pulse 1.6s ease-in-out infinite; }
 .artifact-count { font-size: 11px; font-weight: 800; line-height: 1; }
 .artifact-badge { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; margin-left: 6px; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--bgColor-accent-muted, oklch(54% .2 262 / .12)); color: var(--fgColor-accent); }
 .artifact-link { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--bgColor-muted); color: var(--fgColor-accent); font-weight: 700; text-decoration: none; vertical-align: middle; }

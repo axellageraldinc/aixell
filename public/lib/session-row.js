@@ -20,11 +20,14 @@ export const displayTitle = (s) => visibleTitle(s, sessionTitle(s));
 export function sessionRow(s, current, { onOpen, onRename, onDelete }) {
   const shown = displayTitle(s);
   const artCount = state.artifactCounts?.[s.id] ?? 0;
+  const artBuilding = (state.artifactJobs ?? []).some((j) => j.sessionId === s.id && j.status === 'pending');
   const open = h(
     'button',
     { type: 'button', className: 'session-open', 'aria-current': current ? 'true' : null, title: sessionTitle(s) },
     h('span', { className: shown.typing ? 'session-title is-typing' : 'session-title' }, shown.text),
-    artCount > 0 ? h('span', { className: 'artifact-badge', 'data-testid': 'session-artifact-badge', title: t('artifact.badge', { n: artCount }) }, icon('layers', 11), h('span', {}, String(artCount))) : null,
+    (artCount > 0 || artBuilding)
+      ? h('span', { className: artBuilding ? 'artifact-badge is-building' : 'artifact-badge', 'data-testid': 'session-artifact-badge', title: artBuilding ? t('artifact.create.building') : t('artifact.badge', { n: artCount }) }, icon('layers', 11), artCount > 0 ? h('span', {}, String(artCount)) : null)
+      : null,
     s.ext_binding ? h('span', { className: 'ext-badge', title: `Browser group: ${s.ext_binding.sessionName}` }, s.ext_binding.sessionName) : null,
   );
   const row = h('div', { className: 'session-row', 'data-testid': 'session-row', 'data-id': s.id }, open);

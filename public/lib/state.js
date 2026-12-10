@@ -21,6 +21,8 @@ export const state = {
   runs: new Map(),
   // Number of saved visual artifacts per sessionId for the active agent.
   artifactCounts: {},
+  // In-flight and recent background artifact generation jobs for the active agent.
+  artifactJobs: [],
 };
 
 // Start-up: the account (CSRF token) and the agent list arrive after the screen is already usable. Sending waits on

@@ -35,7 +35,7 @@ import { priceOf, estimateCost, averagePrompt, loadPrices } from './src/pricing.
 import { getTemplates, setTemplates } from './src/templates.js';
 import { getBudget, setBudget } from './src/budget.js';
 import { putArtifact, serveArtifact } from './src/artifacts.js';
-import { listArtifacts, sessionArtifactCounts, getArtifact, renameArtifact, deleteArtifact, serveSavedArtifact, generateArtifact, artifactSecretValue, artifactKeyFor, authorizeArtifactToken, callArtifactTool } from './src/chat-artifacts.js';
+import { listArtifacts, sessionArtifactCounts, getArtifact, renameArtifact, deleteArtifact, serveSavedArtifact, startArtifactJob, listArtifactJobs, artifactSecretValue, artifactKeyFor, authorizeArtifactToken, callArtifactTool } from './src/chat-artifacts.js';
 import { ARTIFACT_TOOL_NAMES } from './src/artifact-tools.js';
 import { renderArtifactPdf, pdfFilename } from './src/artifact-pdf.js';
 import { listShares, publishShare, readSettings as shareSettings, revokeShare } from './src/shares.js';
@@ -723,10 +723,14 @@ async function apiRoute(req, res, url, session) {
   if (section === 'story' && !idOrRun && method === 'POST') return sendJson(res, 200, await storyText(agent, await readJson(req, 128 * 1024)));
   if (section === 'artifacts' && !idOrRun && method === 'GET') {
     const sid = url.searchParams.get('sessionId') || undefined;
-    return sendJson(res, 200, { artifacts: listArtifacts({ agent: agent.name, sessionId: sid }), counts: sessionArtifactCounts(agent.name) });
+    return sendJson(res, 200, {
+      artifacts: listArtifacts({ agent: agent.name, sessionId: sid }),
+      counts: sessionArtifactCounts(agent.name),
+      jobs: listArtifactJobs({ agent: agent.name, sessionId: sid }),
+    });
   }
   if (section === 'artifacts' && idOrRun === 'generate' && method === 'POST') {
-    return sendJson(res, 200, await generateArtifact(agent, await readJson(req, 512 * 1024)));
+    return sendJson(res, 202, { job: startArtifactJob(agent, await readJson(req, 512 * 1024)) });
   }
   if (section === 'voice-fillers' && !idOrRun && method === 'GET') return sendJson(res, 200, loadFillers());
   if (section === 'uploads' && idOrRun && tail === 'transcribe' && method === 'POST') {
