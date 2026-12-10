@@ -24,8 +24,8 @@ export const ARTIFACT_TOOLS = [
 ];
 
 // Every call carries the signed key of the chat it is made from (provided in the agent's system instructions).
-const KEY = { chat_key: { type: 'string', description: 'The artifact key of this chat, from your instructions. Required in every call; keep it secret.' } };
+const KEY = { artifact_key: { type: 'string', description: 'The artifact key of this chat, from your instructions. Required in every call; keep it secret.' } };
 for (const tool of ARTIFACT_TOOLS) {
-  tool.inputSchema = { ...tool.inputSchema, properties: { ...KEY, ...tool.inputSchema.properties }, required: ['chat_key', ...tool.inputSchema.required] };
+  tool.inputSchema = { ...tool.inputSchema, properties: { ...KEY, ...tool.inputSchema.properties }, required: ['artifact_key', ...tool.inputSchema.required] };
 }
 export const ARTIFACT_TOOL_NAMES = new Set(ARTIFACT_TOOLS.map((t) => t.name));

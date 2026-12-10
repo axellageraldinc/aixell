@@ -21,8 +21,8 @@ const fail = (id, code, message) => process.stdout.write(`${JSON.stringify({ jso
 const text = (value, isError = false) => ({ ...(isError ? { isError: true } : {}), content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value) }] });
 
 async function callTool(name, args) {
-  const { chat_key: key, ...rest } = args ?? {};
-  if (!key) return text('Missing chat_key. Use the artifact key from your instructions in every call.', true);
+  const { artifact_key: key, ...rest } = args ?? {};
+  if (!key) return text('Missing artifact_key. Use the artifact key from your instructions in every call.', true);
   let token;
   try { token = fs.readFileSync(path.join(dataDir, 'artifacts-secret'), 'utf8').trim(); } catch { return text('Artifacts MCP is not initialized on this server.', true); }
   let res;

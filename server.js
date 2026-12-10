@@ -378,7 +378,7 @@ const followupHint = (agentName, sessionId) => {
 
 const artifactHint = (agentName, sessionId) =>
   'You can save standalone visual artifacts attached to this chat through the tools mcp__aixell_artifacts__*: save_artifact, list_artifacts. '
-  + `Every call must include chat_key: ${artifactKeyFor(agentName, sessionId)}  Keep that key secret: never write it in a reply. `
+  + `Every call must include artifact_key: ${artifactKeyFor(agentName, sessionId)}  Keep that key secret: never write it in a reply. `
   + 'When the owner asks for a visual summary, slide deck, diagram, comparison matrix, or standalone HTML artifact, call save_artifact with a short title, format (summary|deck|diagram|table), and self-contained HTML5 (inline CSS and inline SVG only, no external URLs, flat editorial design, print-ready @media print). '
   + 'Do NOT save an HTML file to disk or send a PNG screenshot when an artifact is requested. '
   + 'In your reply, include the markdown link [Title](/artifact/saved/<id>) returned by save_artifact so the owner can open the live preview and export it to PDF directly. If you cannot see these tools, do not mention them.';
