@@ -38,6 +38,7 @@ const offlineBanner = $('#offline-banner');
 const unavailable = () => notify(t('app.loadFailed'));
 const openKnowledge = () => import('./lib/knowledge.js').then((m) => m.openKnowledge(), unavailable);
 const openSettings = (options) => import('./lib/agent-settings.js').then((m) => m.openSettings(options), unavailable);
+const openArtifacts = () => import('./lib/artifacts-ui.js').then((m) => m.openArtifactsLibrary(), unavailable);
 
 // A link such as #/default/<chat id> opens that chat once (a reload keeps it). Without one, the app opens on a blank chat.
 let startRoute = readRoute();
@@ -105,6 +106,7 @@ async function boot() {
   initFeed();
   initFeedShell();
   initTelegramEntry();
+  $('#artifacts-open')?.addEventListener('click', openArtifacts);
   initPullRefresh();
   initSessions();
   initMessages();

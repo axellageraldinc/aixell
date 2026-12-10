@@ -8,6 +8,7 @@ import { provisionalTitle } from './auto-title.js';
 import { chatCostLevel, initBudget } from './budget.js';
 import { openShareDialog } from './share-chat.js';
 import { openStoryDialog } from './share-story.js';
+import { openChatArtifacts } from './artifacts-ui.js';
 import { t } from './i18n.js';
 
 const titleEl = $('#chat-title');
@@ -51,8 +52,20 @@ export function initHeader() {
   shareButton.addEventListener('click', () => openShareDialog(state.session ?? state.sessions.find((x) => x.id === state.sessionId) ?? { id: state.sessionId }));
   const storyButton = $('#topbar-story');
   storyButton.addEventListener('click', () => openStoryDialog(state.session ?? state.sessions.find((x) => x.id === state.sessionId) ?? { id: state.sessionId }));
-  const renderShare = () => { shareButton.hidden = !state.sessionId; storyButton.hidden = !state.sessionId; };
+  const artifactButton = $('#topbar-artifact');
+  const artifactCount = $('#topbar-artifact-count');
+  artifactButton.addEventListener('click', () => openChatArtifacts(state.session ?? state.sessions.find((x) => x.id === state.sessionId) ?? { id: state.sessionId }));
+  const renderShare = () => {
+    shareButton.hidden = !state.sessionId;
+    storyButton.hidden = !state.sessionId;
+    artifactButton.hidden = !state.sessionId;
+    const count = state.sessionId ? (state.artifactCounts?.[state.sessionId] ?? 0) : 0;
+    artifactCount.hidden = !(count > 0);
+    artifactCount.textContent = count > 0 ? String(count) : '';
+    artifactButton.classList.toggle('has-artifacts', count > 0);
+  };
   on('session:changed', renderShare);
+  on('artifacts:changed', renderShare);
   renderShare();
   $('#topbar-new').addEventListener('click', () => emit('session:select', null));
   for (const type of ['session:changed', 'sessions:reload', 'sessions:loaded']) on(type, renderTitle);

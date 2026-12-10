@@ -5,6 +5,7 @@ import { api, agentPath } from './api.js';
 import { state, emit, on, runningSessionIds } from './state.js';
 import { statusBlock, skeletonRows, notify } from './ui.js';
 import { sessionRow, sessionTitle } from './session-row.js';
+import { refreshArtifactCounts } from './artifacts-ui.js';
 import { t } from './i18n.js';
 import { agoShort } from './fresh-feed.js';
 
@@ -271,8 +272,9 @@ export function initSessions() {
       focusSearch();
     }
   });
-  on('agent:select', () => loadSessions());
-  on('sessions:reload', () => loadSessions({ silent: true }));
+  on('agent:select', () => { loadSessions(); refreshArtifactCounts(); });
+  on('sessions:reload', () => { loadSessions({ silent: true }); refreshArtifactCounts(); });
+  on('artifacts:changed', () => render());
   on('title:watch', (sessionId) => watchTitle(sessionId));
   on('session:changed', markCurrent);
   on('run:state', markRunning);

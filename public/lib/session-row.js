@@ -7,6 +7,8 @@ import { notify } from './ui.js';
 import { exportMarkdown, printChat } from './export.js';
 import { openShareDialog } from './share-chat.js';
 import { openStoryDialog } from './share-story.js';
+import { openChatArtifacts, openCreateArtifactDialog } from './artifacts-ui.js';
+import { state } from './state.js';
 import { provisionalTitle, visibleTitle } from './auto-title.js';
 import { t } from './i18n.js';
 
@@ -17,10 +19,12 @@ export const displayTitle = (s) => visibleTitle(s, sessionTitle(s));
 // handlers: { onOpen(session), onRename(session, title), onDelete(session) }
 export function sessionRow(s, current, { onOpen, onRename, onDelete }) {
   const shown = displayTitle(s);
+  const artCount = state.artifactCounts?.[s.id] ?? 0;
   const open = h(
     'button',
     { type: 'button', className: 'session-open', 'aria-current': current ? 'true' : null, title: sessionTitle(s) },
     h('span', { className: shown.typing ? 'session-title is-typing' : 'session-title' }, shown.text),
+    artCount > 0 ? h('span', { className: 'artifact-badge', 'data-testid': 'session-artifact-badge', title: t('artifact.badge', { n: artCount }) }, icon('layers', 11), h('span', {}, String(artCount))) : null,
     s.ext_binding ? h('span', { className: 'ext-badge', title: `Browser group: ${s.ext_binding.sessionName}` }, s.ext_binding.sessionName) : null,
   );
   const row = h('div', { className: 'session-row', 'data-testid': 'session-row', 'data-id': s.id }, open);
@@ -44,6 +48,8 @@ export function sessionRow(s, current, { onOpen, onRename, onDelete }) {
           { label: t('feed.export'), icon: 'download', testid: 'export-md', action: () => exportMarkdown(s) },
           { label: t('sessions.row.print'), icon: 'printer', testid: 'export-pdf', action: () => printChat(s) },
           { label: t('story.menu'), icon: 'story', testid: 'story-menu', action: () => openStoryDialog(s) },
+          ...(artCount > 0 ? [{ label: t('artifact.menu.view'), icon: 'layers', testid: 'artifact-view-menu', action: () => openChatArtifacts(s) }] : []),
+          { label: t('artifact.menu.create'), icon: 'layers', testid: 'artifact-create-menu', action: () => openCreateArtifactDialog(s) },
           { label: t('share.menu'), icon: 'external-link', testid: 'share-open', action: () => openShareDialog(s) },
           { label: t('sessions.row.rename'), icon: 'pencil', action: () => startRename(row, open, s, onRename) },
           { label: t('common.delete'), icon: 'trash', destructive: true, confirm: { prompt: t('sessions.row.deleteConfirm'), label: t('common.delete') }, action: () => onDelete(s) },

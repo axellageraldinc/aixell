@@ -35,6 +35,8 @@ import { priceOf, estimateCost, averagePrompt, loadPrices } from './src/pricing.
 import { getTemplates, setTemplates } from './src/templates.js';
 import { getBudget, setBudget } from './src/budget.js';
 import { putArtifact, serveArtifact } from './src/artifacts.js';
+import { listArtifacts, sessionArtifactCounts, getArtifact, renameArtifact, deleteArtifact, serveSavedArtifact, generateArtifact } from './src/chat-artifacts.js';
+import { renderArtifactPdf, pdfFilename } from './src/artifact-pdf.js';
 import { listShares, publishShare, readSettings as shareSettings, revokeShare } from './src/shares.js';
 import { listTelegramSessions, telegramMessages, transcriptOf } from './src/telegram.js';
 import { lastPromptTokens, searchMessages } from './src/state-db.js';
@@ -578,9 +580,30 @@ async function apiRoute(req, res, url, session) {
   if (root === 'logout' && method === 'POST') { sessions.destroy(session.token); return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(req, '', 0) }); }
   if (root === 'logout-all' && method === 'POST') { sessions.destroyAll(); return sendJson(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(req, '', 0) }); }
 
-  if (root === 'artifacts' && method === 'POST') {
-    const body = await readJson(req, 600 * 1024);
-    return sendJson(res, 200, { id: putArtifact(body.code, body.kind === 'svg' ? 'svg' : 'html') });
+  if (root === 'artifacts') {
+    if (!agentName && method === 'POST') {
+      const body = await readJson(req, 600 * 1024);
+      return sendJson(res, 200, { id: putArtifact(body.code, body.kind === 'svg' ? 'svg' : 'html') });
+    }
+    if (agentName && section === 'pdf' && method === 'GET') {
+      const item = getArtifact(agentName);
+      const pdf = await renderArtifactPdf(item.html);
+      const fname = pdfFilename(item.title);
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${fname}"; filename*=UTF-8''${encodeURIComponent(fname)}`,
+        'Cache-Control': 'no-store',
+        'Content-Length': pdf.length,
+      });
+      return res.end(pdf);
+    }
+    if (agentName && !section && method === 'GET') return sendJson(res, 200, { artifact: getArtifact(agentName) });
+    if (agentName && !section && method === 'PATCH') {
+      const body = await readJson(req, 8 * 1024);
+      return sendJson(res, 200, { artifact: renameArtifact(agentName, body.title) });
+    }
+    if (agentName && !section && method === 'DELETE') return sendJson(res, 200, deleteArtifact(agentName));
   }
 
   if (root === 'shares') {
@@ -690,6 +713,13 @@ async function apiRoute(req, res, url, session) {
     return res.end(audio);
   }
   if (section === 'story' && !idOrRun && method === 'POST') return sendJson(res, 200, await storyText(agent, await readJson(req, 128 * 1024)));
+  if (section === 'artifacts' && !idOrRun && method === 'GET') {
+    const sid = url.searchParams.get('sessionId') || undefined;
+    return sendJson(res, 200, { artifacts: listArtifacts({ agent: agent.name, sessionId: sid }), counts: sessionArtifactCounts(agent.name) });
+  }
+  if (section === 'artifacts' && idOrRun === 'generate' && method === 'POST') {
+    return sendJson(res, 200, await generateArtifact(agent, await readJson(req, 512 * 1024)));
+  }
   if (section === 'voice-fillers' && !idOrRun && method === 'GET') return sendJson(res, 200, loadFillers());
   if (section === 'uploads' && idOrRun && tail === 'transcribe' && method === 'POST') {
     return sendJson(res, 200, { text: await transcribeUpload(agent, idOrRun) });
@@ -867,6 +897,11 @@ async function handle(req, res) {
         if (url.pathname !== '/api/push/ack' && !sameConstant(req.headers['x-csrf-token'], session.csrf)) throw new HttpError(403, 'Invalid CSRF token.', 'bad_csrf');
       }
       return await apiRoute(req, res, url, session);
+    }
+    const savedArtifact = /^\/artifact\/saved\/([a-f0-9]{24})$/.exec(url.pathname);
+    if (savedArtifact) {
+      if (!currentSession(req)) throw new HttpError(401, 'Authentication required.', 'unauthorized');
+      return serveSavedArtifact(res, savedArtifact[1], { print: url.searchParams.get('print') === '1' });
     }
     const artifact = /^\/artifact\/([a-f0-9]{24})$/.exec(url.pathname);
     if (artifact) {

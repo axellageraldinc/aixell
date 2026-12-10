@@ -19,6 +19,8 @@ export const state = {
   // Replies in flight, keyed by sessionKey(agent, sessionId): a run keeps streaming while another chat is
   // open, so several talks can be working at the same time. Values are the run contexts built in chat.js.
   runs: new Map(),
+  // Number of saved visual artifacts per sessionId for the active agent.
+  artifactCounts: {},
 };
 
 // Start-up: the account (CSRF token) and the agent list arrive after the screen is already usable. Sending waits on
