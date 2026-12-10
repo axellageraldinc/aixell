@@ -136,6 +136,64 @@ const mountedViews = new Set();
 // The program text of a block that has not been (or is no longer) drawn: a shared copy is built from it.
 export const openUISourceOf = (el) => openUISources.get(el) ?? '';
 
+function transferOpenUISource(target, from) {
+  const source = openUISources.get(from);
+  if (source !== undefined) openUISources.set(target, source);
+}
+
+// Updates a streaming segment's rendered markdown in place while keeping mounted `.openui-block` nodes in the live DOM,
+// so React roots, tab/accordion state, focus and clicks survive token repaints without thrashing.
+export function patchMarkdown(container, nextRoot) {
+  const existingRoot = container.firstElementChild;
+  if (!existingRoot || existingRoot.className !== nextRoot.className) {
+    container.replaceChildren(nextRoot);
+    return;
+  }
+  const prevBlocks = [...existingRoot.querySelectorAll('.openui-block')];
+  if (!prevBlocks.length) {
+    container.replaceChildren(nextRoot);
+    return;
+  }
+  const nextBlocks = [...nextRoot.querySelectorAll('.openui-block')];
+  const prevKids = [...existingRoot.children];
+  const nextKids = [...nextRoot.children];
+  const prevAnchors = [];
+  const nextAnchors = [];
+  prevKids.forEach((el, i) => { if (el.classList.contains('openui-block')) prevAnchors.push(i); });
+  nextKids.forEach((el, i) => { if (el.classList.contains('openui-block')) nextAnchors.push(i); });
+  if (prevAnchors.length === prevBlocks.length && nextAnchors.length >= prevAnchors.length) {
+    let prevStart = 0;
+    let nextStart = 0;
+    for (let k = 0; k < prevAnchors.length; k += 1) {
+      const pIdx = prevAnchors[k];
+      const nIdx = nextAnchors[k];
+      const anchor = prevKids[pIdx];
+      transferOpenUISource(anchor, nextKids[nIdx]);
+      const samePrefix = pIdx - prevStart === nIdx - nextStart
+        && prevKids.slice(prevStart, pIdx).every((el, j) => el.isEqualNode(nextKids[nextStart + j]));
+      if (!samePrefix) {
+        for (let i = prevStart; i < pIdx; i += 1) prevKids[i].remove();
+        for (let i = nextStart; i < nIdx; i += 1) anchor.before(nextKids[i]);
+      }
+      prevStart = pIdx + 1;
+      nextStart = nIdx + 1;
+    }
+    const sameTail = prevKids.length - prevStart === nextKids.length - nextStart
+      && prevKids.slice(prevStart).every((el, j) => el.isEqualNode(nextKids[nextStart + j]));
+    if (!sameTail) {
+      for (let i = prevStart; i < prevKids.length; i += 1) prevKids[i].remove();
+      for (let i = nextStart; i < nextKids.length; i += 1) existingRoot.append(nextKids[i]);
+    }
+    return;
+  }
+  const shared = Math.min(prevBlocks.length, nextBlocks.length);
+  for (let i = 0; i < shared; i += 1) {
+    transferOpenUISource(prevBlocks[i], nextBlocks[i]);
+    nextBlocks[i].replaceWith(prevBlocks[i]);
+  }
+  container.replaceChildren(nextRoot);
+}
+
 function openUIBlock(source) {
   const el = h('div', { className: 'openui-block', 'data-testid': 'openui-block-wrap' });
   openUISources.set(el, source);

@@ -11,7 +11,7 @@ import { userNode } from './message-nodes.js';
 import { hydrateOpenUI } from './markdown.js';
 import { afterPaint } from './paint.js';
 import { groupTurns, turnNodes } from './turns.js';
-import { scrollToEnd, threadScroller } from './scroll.js';
+import { isFollowing, scrollToEnd, threadScroller } from './scroll.js';
 import { resetNewChatSettings, effectiveModelId, seedSettings, seedContext, findModel, noteLiveSeed } from './models.js';
 import { sessionTitle } from './session-row.js';
 import { currentAgent } from './agents.js';
@@ -291,9 +291,11 @@ export async function settleRun(sessionId, sinceSeconds) {
         continue;
       }
       if (turnSaved && answered) {
+        const keepTop = isFollowing() ? null : threadScroller.scrollTop;
         cutoff = null;
         dropLive(visibleKey());
         renderThread();
+        if (keepTop !== null) threadScroller.scrollTop = keepTop;
         return true;
       }
     } catch {
@@ -354,7 +356,7 @@ export async function loadSession(id) {
     renderThread();
     emit('session:changed');
     scrollToEnd();
-    emit('thread:opened');
+    emit('thread:opened', { streaming: Boolean(session.web_run) });
     if (session.web_run) emit('run:resume', { sessionId: id, startedAt: session.web_run.startedAt, userShown: visibleMessages().some((m) => m.role === 'user' && (m.timestamp ?? 0) >= cutoff) });
     else emit('composer:focus');
   } catch (err) {

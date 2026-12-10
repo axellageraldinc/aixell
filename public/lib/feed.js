@@ -1,6 +1,6 @@
 // "Feed" interface style: every turn (your message + the reply) is one full-height page, moved through by swiping or
 // scrolling. The DOM is the normal chat; this only measures pages, keeps a small rail of actions, and marks nodes.
-import { releaseFollow } from './scroll.js';
+import { isFollowing, releaseFollow } from './scroll.js';
 import { h, $ } from './dom.js';
 import { icon } from './icons.js';
 import { state, on } from './state.js';
@@ -42,7 +42,10 @@ export function initFeed() {
   function go(step) {
     const all = pages();
     const target = all[Math.min(all.length - 1, Math.max(0, current() + step))];
-    if (target) thread.scrollTo({ top: topOf(target), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (target) {
+      releaseFollow();
+      thread.scrollTo({ top: topOf(target), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
   }
 
   function answerOf(index) {
@@ -82,7 +85,7 @@ export function initFeed() {
   // room below it, so it can still stand at the top of the screen; none while a reply is being written.
   function room() {
     const last = pages().at(-1);
-    const live = root.hasAttribute('data-feed-live') || Boolean(list.querySelector('.is-streaming'));
+    const live = root.hasAttribute('data-feed-live') || Boolean(list.querySelector('.is-streaming')) || isFollowing();
     const tail = parseFloat(list.style.getPropertyValue('--feed-tail')) || 0;
     let need = 0;
     if (last && !live) {
@@ -105,7 +108,9 @@ export function initFeed() {
     up.disabled = index <= 0;
     down.disabled = index < 0 || index >= all.length - 1;
     // Snapping while a reply streams would move the view under the reader.
-    root.toggleAttribute('data-feed-live', Boolean(list.querySelector('.is-streaming')));
+    const streaming = Boolean(list.querySelector('.is-streaming'));
+    if (streaming) letGo();
+    root.toggleAttribute('data-feed-live', streaming);
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
 
@@ -147,7 +152,8 @@ export function initFeed() {
     schedule();
   }
   const letGo = () => { holding = false; clearTimeout(holdTimer); };
-  on('thread:opened', () => {
+  on('thread:opened', (opts = {}) => {
+    if (opts?.streaming) { letGo(); return; }
     holding = true;
     clearTimeout(holdTimer);
     holdTimer = setTimeout(letGo, 3000);

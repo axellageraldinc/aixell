@@ -33,7 +33,7 @@ export async function startFakeHermes(options = {}) {
   const { port = 0, sessionCount = 25, replyDelayMs = 0, replaySample = false } = options;
   const state = {
     key: FAKE_KEY, requests: [], sessions: new Map(), messages: new Map(), chatBodies: [], runs: [], stopped: [], steered: [], approvals: [],
-    failChat: options.failChat ?? null, blockDelete: false, dropConnections: false, replyDelayMs, replaySample,
+    failChat: options.failChat ?? null, blockDelete: false, dropConnections: false, replyDelayMs, replaySample, replyText: options.replyText ?? REPLY_TEXT,
   };
   let sessionSeq = 1, messageSeq = 1000, runSeq = 1;
   const now = () => Date.now() / 1000;
@@ -76,10 +76,11 @@ export async function startFakeHermes(options = {}) {
       // Replays the recorded stream as it is (its run id and session id are the recording's own).
       frames.push(...fs.readFileSync(SAMPLE, 'utf8').split('\n\n').filter(Boolean).map((chunk) => `${chunk}\n\n`));
     } else {
+      const reply = typeof state.replyText === 'function' ? state.replyText(text) : state.replyText;
       frames.push(frame('run.started', { run_id: runId, session_id: session.id, user_message: { role: 'user', content: text } }));
       frames.push(frame('message.started', { message: { id: 'msg_fake', role: 'assistant' }, run_id: runId }));
-      for (const word of REPLY_TEXT.split(' ')) frames.push(frame('assistant.delta', { delta: `${word} `, run_id: runId }));
-      frames.push(frame('assistant.completed', { content: REPLY_TEXT, run_id: runId }));
+      for (const word of reply.split(' ')) frames.push(frame('assistant.delta', { delta: `${word} `, run_id: runId }));
+      frames.push(frame('assistant.completed', { content: reply, run_id: runId }));
       frames.push(frame('run.completed', { run_id: runId, usage: { input_tokens: 120, output_tokens: 12 } }));
       frames.push(frame('done', {}));
     }
@@ -89,8 +90,9 @@ export async function startFakeHermes(options = {}) {
     }
     res.end();
     if (!state.replaySample) {
+      const reply = typeof state.replyText === 'function' ? state.replyText(text) : state.replyText;
       const rows = state.messages.get(session.id);
-      rows.push(message(session.id, messageSeq++, 'user', text, now()), message(session.id, messageSeq++, 'assistant', REPLY_TEXT, now()));
+      rows.push(message(session.id, messageSeq++, 'user', text, now()), message(session.id, messageSeq++, 'assistant', reply, now()));
       Object.assign(session, { message_count: rows.length, last_active: now(), api_call_count: session.api_call_count + 1, preview: text.slice(0, 60) });
       if (!session.title) session.title = text.slice(0, 40) || 'New chat';
     }

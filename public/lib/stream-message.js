@@ -1,8 +1,8 @@
 // The assistant reply that is being streamed. Thinking steps and tool calls fill the Activity group as they happen,
 // the answer streams below it, and a ticking line shows how long the reply has been running.
-import { h, clear } from './dom.js';
+import { h } from './dom.js';
 import { icon } from './icons.js';
-import { renderMarkdown, hydrateOpenUI, hasOpenVisualFence } from './markdown.js';
+import { renderMarkdown, patchMarkdown, hydrateOpenUI, hasOpenVisualFence } from './markdown.js';
 import { stepRow, argPreview, inputText } from './tools.js';
 import { createActivity } from './activity.js';
 import { assistantMeta } from './message-nodes.js';
@@ -59,12 +59,13 @@ export function createAssistantMessage({ startMs = Date.now(), skew = 0 } = {}) 
       const openFence = streaming && hasOpenVisualFence(segment.text);
       if (segment.openFence && !openFence) segment.dirty = true;
       segment.openFence = openFence;
-      if (segment.dirty) clear(segment.el).append(renderMarkdown(segment.text));
+      if (segment.dirty) patchMarkdown(segment.el, renderMarkdown(segment.text));
       segment.dirty = false;
     }
     // A visual block mounts after it is in the document (React renders into a live node, not a fragment).
-    hydrateOpenUI(content, { streaming });
-    if (streaming && segments.some((segment) => segment.openFence)) schedule();
+    const openVisual = streaming && segments.some((segment) => segment.openFence);
+    hydrateOpenUI(content, { streaming: openVisual });
+    if (openVisual) schedule();
   };
   const schedule = () => {
     if (frame) return;

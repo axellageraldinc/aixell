@@ -115,8 +115,10 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
         // gestures, so no confirmation is needed, and the URL is checked before it is opened.
         onAction: (action) => handleAction(action),
         // The renderer calls this on every pass, with an empty object when nothing is wrong: only a payload that
-        // actually carries a message means the program could not be parsed.
+        // actually carries a message means the program could not be parsed. Ignore mid-stream errors while the
+        // fence is still being written so partial syntax does not tear down the live root.
         onError: (error) => {
+          if (pending) return;
           const message = typeof error === 'string' ? error : error?.message;
           if (message) fail(t('openui.error.detail', { message }));
         },
@@ -145,7 +147,7 @@ export function mountOpenUI(container, source, { streaming = false } = {}) {
       pending = streaming;
       if (disposed) return;
       if (text === code) {
-        if (finished && repairOpenUI(code) !== code) render();
+        if (finished && (!root || repairOpenUI(code) !== code)) render();
         else if (!streaming) scheduleCheck();
         return;
       }
