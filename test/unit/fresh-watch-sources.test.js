@@ -142,3 +142,19 @@ test('addSource: adds YouTube channel, GitHub repo, GitHub user, and X account; 
   for (const s of [yt, repo, user, x1, x2]) assert.equal(fresh.removeSource(s.id), true);
   assert.equal(fresh.sourcesView().some((s) => s.custom), false);
 });
+
+test('addSource: allows more than 40 custom sources and enforces MAX_CUSTOM_SOURCES', async () => {
+  assert.ok(fresh.MAX_CUSTOM_SOURCES > 40);
+  const added = [];
+  try {
+    for (let i = 0; i < fresh.MAX_CUSTOM_SOURCES; i += 1) {
+      added.push(await fresh.addSource({ url: `@user_${i}`, cat: 'ai' }, { fetch: fakeFetch }));
+    }
+    await assert.rejects(
+      fresh.addSource({ url: '@one_too_many', cat: 'ai' }, { fetch: fakeFetch }),
+      new RegExp(`too many sources \\(${fresh.MAX_CUSTOM_SOURCES} at most\\)`),
+    );
+  } finally {
+    for (const s of added) fresh.removeSource(s.id);
+  }
+});

@@ -50,6 +50,7 @@ const PRIORITY = new Set(['x', 'w-x']); // paid and freshest: never wait behind 
 const DAILY_CAP = 200;
 const KEEP_DAYS = 45;
 const RELEASE_GAP_MS = 3 * 86_400_000;
+export const MAX_CUSTOM_SOURCES = 200;
 const offline = () => process.env.HERMES_WEB_FRESH_OFFLINE === '1';
 
 const settingsFile = path.join(config.dataDir, 'fresh', 'settings.json');
@@ -240,7 +241,7 @@ export function toggleSource(id, on) {
 }
 export async function addSource({ url, cat = PRIMARY_CAT, name = '', kind: hintKind = '' }, { fetch: fetchFn = safeFetch } = {}) {
   if (!CATEGORIES[cat]) throw new Error('unknown category');
-  if (settings.custom.length >= 40) throw new Error('too many sources (40 at most)');
+  if (settings.custom.length >= MAX_CUSTOM_SOURCES) throw new Error(`too many sources (${MAX_CUSTOM_SOURCES} at most)`);
   const parsed = sourceInputOf(url, hintKind);
   if (parsed.error) throw new Error(parsed.error);
 
